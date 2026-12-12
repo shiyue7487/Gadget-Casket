@@ -696,10 +696,11 @@ function avatarInfo(img) {
       const type = url.searchParams.get("type");
       const file = url.searchParams.get("file");
       if (!file || (type !== "avatar" && type !== "persona")) return null;
-      return {
-        type,
-        original: type === "avatar" ? `/characters/${encodeURIComponent(file)}` : `/User Avatars/${encodeURIComponent(file)}`,
-      };
+      const encoded = encodeURIComponent(file);
+      const base = type === "avatar" ? `/characters/${encoded}` : `/User Avatars/${encoded}`;
+      // 酒馆原生的 .mes .avatar 点击处理器从 src 最后一个 = 后取文件名，
+      // 保留 file= 参数它才能解析出正确文件名并打开原图。
+      return { type, original: `${base}?file=${encoded}` };
     }
     if (path.startsWith("/characters/")) return { type: "avatar", original: null };
     if (path.startsWith("/User Avatars/")) return { type: "persona", original: null };
@@ -1009,12 +1010,8 @@ function handleTuckChange(target) {
 
 async function handlePanelClick(event) {
   const button = event.target.closest("button");
-  if (!button) {
-    if (event.target === byId("gc-panel")) closePanel();
-    return;
-  }
+  if (!button) return;
 
-  if (button.hasAttribute("data-gc-close-panel")) return closePanel();
   if (button.hasAttribute("data-gc-add-quick")) return addItem("quick");
   if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
   if (button.dataset.gcQuickScope) {
@@ -1069,33 +1066,18 @@ function handlePanelInput(event) {
   updateEditorField(target);
 }
 
-function openPanel() {
-  closePopover();
-  refreshManager();
-  byId("gc-panel").hidden = false;
-  setStatus("配置保存在酒馆扩展设置中；自动指令计数保存在各自聊天中。");
-}
-
-function closePanel() {
-  byId("gc-panel").hidden = true;
-}
-
 function ensureExtensionControls() {
   const host = byId("extensions_settings2") || byId("extensions_settings");
-  if (!host || byId("gc-extension-controls")) return;
+  const panel = byId("gc-panel");
+  if (!host || !panel || byId("gc-extension-controls")) return;
+  // 设置面板作为标准 inline-drawer 内嵌在扩展设置页，不再用悬浮窗承载。
   const section = createElement("div", "inline-drawer");
   section.id = "gc-extension-controls";
   const head = createElement("div", "inline-drawer-toggle inline-drawer-header");
   head.append(createElement("b", "", "万物匣子 · 测试版"));
   const content = createElement("div", "inline-drawer-content");
   content.style.display = "block";
-  const button = createElement("button", "menu_button", "打开万物匣子");
-  button.type = "button";
-  button.style.cssText = "width:auto;margin:4px;padding:0 12px;";
-  button.addEventListener("click", openPanel);
-  const note = createElement("div", "", "收纳魔法棒菜单与快捷回复中不常用的项目，并提供自定义快捷输入、自动指令与头像图像增强。");
-  note.style.cssText = "margin:4px;font-size:.85em;opacity:.7;line-height:1.5;";
-  content.append(button, note);
+  content.append(panel);
   section.append(head, content);
   host.append(section);
 }
@@ -1108,9 +1090,6 @@ function applyEntrySettings() {
   watchOptionsMenu();
   applyWandTuck();
   applyQrTuck();
-  const fab = byId("gc-fab");
-  fab.hidden = !settings.entries.fab;
-  if (!settings.entries.fab && popAnchor === fab) closePopover();
   if (!settings.entries.qr && popAnchor === byId("gc-qr-casket")) closePopover();
 }
 
@@ -1124,11 +1103,6 @@ function bindEvents() {
   panel.addEventListener("input", handlePanelInput);
   panel.addEventListener("change", handlePanelInput);
 
-  byId("gc-fab").addEventListener("click", (event) => {
-    event.stopPropagation();
-    togglePopover(byId("gc-fab"));
-  });
-  document.querySelector("[data-gc-open-manager]").addEventListener("click", openPanel);
   document.querySelector("[data-gc-close-pop]").addEventListener("click", closePopover);
 
   document.addEventListener("click", (event) => {
@@ -1138,8 +1112,7 @@ function bindEvents() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    if (!byId("gc-panel").hidden) closePanel();
-    else if (!byId("gc-popover").hidden) closePopover();
+    if (!byId("gc-popover").hidden) closePopover();
   });
   window.addEventListener("resize", positionPopover);
   window.addEventListener("scroll", positionPopover, true);
@@ -1152,7 +1125,7 @@ function bindEvents() {
   eventSource.on(event_types.CHAT_CHANGED, () => {
     lastFloorToken = "";
     applyEntrySettings();
-    if (!byId("gc-panel").hidden) refreshManager();
+    refreshManager();
     scheduleImageScan();
   });
   eventSource.on(event_types.CHARACTER_RENAMED, migrateCharacterSettings);

@@ -12,20 +12,21 @@
     --gc-danger: #dc8383;
   }
 
-  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab, #gc-extension-controls, #gc-extension-controls * { box-sizing: border-box; }
-  #gc-panel, #gc-sendbar, #gc-fab, #gc-extension-controls {
+  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar * { box-sizing: border-box; }
+  #gc-panel, #gc-sendbar {
     color: var(--gc-text);
     font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   }
-  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-fab[hidden], #gc-qr-casket[hidden] { display: none !important; }
+  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-qr-casket[hidden] { display: none !important; }
   #gc-panel button, #gc-panel input, #gc-panel textarea, #gc-panel select,
-  #gc-popover button, #gc-sendbar button, #gc-fab { font: inherit; }
+  #gc-popover button, #gc-sendbar button { font: inherit; }
 
   .gc-color-compensation { filter: invert(1) hue-rotate(180deg) !important; }
 
   /* 原生菜单项只镜像行为，字体、颜色和字重完全沿用当前皮肤。 */
   #options .options-content a.gc-wand-tucked { display: none !important; }
   .gc-wand-block { display: flex; flex-direction: column; }
+  .gc-wand-block:not([hidden]) { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--SmartThemeBorderColor); }
   .gc-wand-toggle, .gc-wand-collapse { cursor: pointer; color: inherit; font-weight: inherit; }
   .gc-wand-toggle span, .gc-wand-collapse span { font-weight: inherit; }
 
@@ -47,30 +48,13 @@
     cursor: pointer;
   }
   .gc-pin-button:hover { border-color: var(--gc-accent); color: var(--gc-accent); }
+  #gc-qr-casket { position: relative; margin-left: 8px; }
+  #gc-qr-casket::before { content: ""; position: absolute; left: -5px; top: 15%; bottom: 15%; width: 1px; background: var(--gc-line); }
   .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
   .gc-casket-button img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 
   /* 收起的 QR 原按钮隐藏，从匣子弹层执行。 */
   .qr--button.gc-qr-tucked { display: none !important; }
-
-  #gc-fab {
-    position: fixed;
-    right: 18px;
-    bottom: 150px;
-    z-index: 9985;
-    display: grid;
-    width: 42px;
-    height: 42px;
-    place-items: center;
-    border: 1px solid var(--gc-accent);
-    border-radius: 14px;
-    color: var(--gc-accent);
-    background: var(--gc-bg);
-    box-shadow: 0 8px 28px rgb(0 0 0 / 28%);
-    font-size: 17px;
-    cursor: pointer;
-  }
-  #gc-fab:hover { background: var(--gc-accent-bg); }
 
   /* 这里只定义弹层布局；视觉样式由原生 popup / menu_button 和当前皮肤提供。 */
   #gc-popover {
@@ -116,35 +100,21 @@
   .gc-pop-item span { margin-top: 2px; font-size: .75em; font-weight: inherit; opacity: .6; }
   .gc-empty { padding: 16px 10px; font-size: .9em; line-height: 1.6; text-align: center; opacity: .65; }
 
-  #gc-panel {
-    position: fixed;
-    inset: 0;
-    z-index: 10000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgb(4 4 8 / 68%);
-  }
+  #gc-panel { display: block; }
   .gc-window {
     display: flex;
-    width: min(100%, 680px);
-    height: min(850px, calc(100vh - 32px));
-    height: min(850px, calc(100dvh - 32px));
-    min-height: 0;
-    overflow: hidden;
+    width: 100%;
     flex-direction: column;
     border: 1px solid var(--gc-line);
-    border-radius: 22px;
+    border-radius: 14px;
     background: var(--gc-panel);
-    box-shadow: 0 28px 90px rgb(0 0 0 / 45%);
   }
-  .gc-appbar { display: flex; flex: none; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--gc-line); }
-  .gc-logo { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border: 1px solid var(--gc-accent); border-radius: 12px; color: var(--gc-accent); background: var(--gc-accent-bg); }
+  .gc-appbar { display: flex; flex: none; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--gc-line); }
+  .gc-logo { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border: 1px solid var(--gc-accent); border-radius: 11px; color: var(--gc-accent); background: var(--gc-accent-bg); }
   .gc-brand { min-width: 0; flex: 1; }
-  .gc-brand strong { display: block; font-size: 15px; }
+  .gc-brand strong { display: block; font-size: 14px; }
   .gc-brand span { display: block; margin-top: 3px; color: var(--gc-muted); font-size: 10px; }
-  .gc-main { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; overscroll-behavior: contain; scrollbar-width: thin; }
+  .gc-main { min-height: 0; padding: 14px; }
   .gc-intro { margin: 0 2px 15px; color: var(--gc-muted); font-size: 11px; line-height: 1.7; }
   .gc-card { margin-bottom: 12px; padding: 14px; border: 1px solid var(--gc-line); border-radius: 16px; background: var(--gc-card); }
   .gc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
@@ -202,34 +172,27 @@
   #gc-status { flex: none; min-height: 35px; margin: 0; padding: 9px 16px; border-top: 1px solid var(--gc-line); color: var(--gc-muted); font-size: 10px; line-height: 1.6; }
 
   @media (max-width: 560px) {
-    #gc-panel { padding: 0; }
-    .gc-window { width: 100%; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
     .gc-main { padding: 12px; }
     .gc-settings-grid { grid-template-columns: 1fr; }
     .gc-editor-fields, .gc-editor-fields.automation { grid-template-columns: 1fr; }
     .gc-field.full { grid-column: auto; }
-    #gc-fab { right: 12px; bottom: 144px; }
     .gc-pin-button { max-width: 84px; }
   }
 </style>
 
-<button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子">匣</button>
-
 <section id="gc-popover" class="popup vertical_scrolling_dialogue_popup left_aligned_dialogue_popup" hidden aria-label="万物匣子">
   <div class="gc-pop-head">
     <div><strong>匣子</strong><span>收起的入口与自定义快捷输入</span></div>
-    <button class="gc-icon-button" type="button" data-gc-open-manager title="管理万物匣子" aria-label="管理万物匣子">☰</button>
     <button class="gc-icon-button" type="button" data-gc-close-pop title="关闭" aria-label="关闭">×</button>
   </div>
   <div id="gc-pop-content"></div>
 </section>
 
-<div id="gc-panel" hidden role="dialog" aria-modal="true" aria-labelledby="gc-panel-title">
+<div id="gc-panel">
   <div class="gc-window">
     <header class="gc-appbar">
       <div class="gc-logo">匣</div>
-      <div class="gc-brand"><strong id="gc-panel-title">万物匣子</strong><span>Gadget-Casket · 测试版</span></div>
-      <button class="gc-icon-button" type="button" data-gc-close-panel title="关闭" aria-label="关闭">×</button>
+      <div class="gc-brand"><strong id="gc-panel-title">万物匣子</strong><span>Gadget-Casket · 测试版 · 设置面板在「扩展程序」里</span></div>
     </header>
     <main class="gc-main">
       <p class="gc-intro">常用的留在原位，不常用的收进匣子：魔法棒菜单里被收起的项目从「更多按钮」展开；快捷回复里被收起的按钮从发送键左侧的「匣」打开。这里修改会立即保存。</p>
@@ -239,7 +202,6 @@
         <div class="gc-settings-grid">
           <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>魔法棒匣子<small>在魔法棒菜单顶部加入「更多按钮」，收纳不用的菜单项。</small></span></label>
           <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>快捷回复匣子<small>在发送键左侧加入「匣」按钮，收纳不用的 QR 按钮。</small></span></label>
-          <label class="gc-check"><input type="checkbox" data-setting="entries.fab"><span>悬浮小按钮<small>页面右下角悬浮入口，打开同一个匣子弹层。</small></span></label>
         </div>
       </section>
 
