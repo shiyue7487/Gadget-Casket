@@ -36,8 +36,8 @@ let settings;
 let initialized = false;
 let quickScope = "global";
 let autoScope = "global";
-let wandExpanded = false;
-let lastWandCount = -1;
+let wandExpanded = { options: false, extensions: false };
+let lastWandSignature = "";
 let popAnchor = null;
 let syncFrame = 0;
 let imageFrame = 0;
@@ -326,12 +326,6 @@ function addPopSection(title, buttons) {
   byId("gc-pop-content").append(section);
 }
 
-function wandEntries() {
-  return settings.wandTucked
-    .map((record) => ({ record, original: findWandItem(record.key) }))
-    .filter((entry) => entry.original);
-}
-
 function qrTuckedRecords() {
   if (!settings.entries.qr) return [];
   const keys = new Set(settings.qrTucked);
@@ -366,14 +360,16 @@ function renderPopover() {
   }
 
   if (settings.entries.wand) {
-    addPopSection("收进匣子的魔法棒", wandEntries().map(({ record, original }) => createPopButton(
-      record.label || wandLabel(original),
-      "魔法棒 / 扩展",
-      () => {
-        closePopover();
-        original.click();
-      },
-    )));
+    addPopSection("收进匣子的菜单", wandItems()
+      .filter((item) => tuckedWandKeys().has(item.key))
+      .map((item) => createPopButton(
+        item.label,
+        WAND_SOURCES[item.source].name,
+        () => {
+          closePopover();
+          triggerWandItem(item);
+        },
+      )));
   }
 
   if (!host.children.length) {
@@ -384,115 +380,183 @@ function renderPopover() {
 
 // ---------- 魔法棒匣子 ----------
 
+// 原生魔法棒（#options）和扩展菜单（#extensionsMenu）都允许收纳，前者是 a，后者是 div。
+const WAND_SOURCES = {
+  options: {
+    name: "原生魔法棒",
+    root: () => document.querySelector("#options .options-content"),
+    selector: ":scope > a",
+    prefix: "",
+  },
+  extensions: {
+    name: "扩展菜单",
+    root: () => document.getElementById("extensionsMenu"),
+    selector: ":scope > div",
+    prefix: "ext:",
+  },
+};
+
+function wandSourceItems(source) {
+  const root = WAND_SOURCES[source]?.root();
+  if (!root) return [];
+  return [...root.querySelectorAll(WAND_SOURCES[source].selector)]
+    .filter((element) => !element.classList.contains("gc-wand-block") && (cleanText(element.textContent) || element.id));
+}
+
+function wandItemList() {
+  const list = [];
+  for (const [source, config] of Object.entries(WAND_SOURCES)) {
+    for (const element of wandSourceItems(source)) {
+      const key = `${config.prefix}${element.id || cleanText(element.textContent)}`;
+      list.push({ source, element, key, label: cleanText(element.textContent) || element.id || "菜单项" });
+    }
+  }
+  return list;
+}
+
 function wandItems() {
-  return [...document.querySelectorAll("#options .options-content a")].filter((anchor) => !anchor.closest(".gc-wand-block"));
-}
-
-function wandKey(anchor) {
-  return anchor.id || cleanText(anchor.textContent);
-}
-
-function wandLabel(anchor) {
-  return cleanText(anchor.textContent) || anchor.id || "菜单项";
+  return wandItemList().filter((item) => !isExplicitlyHidden(item.element));
 }
 
 function findWandItem(key) {
-  return wandItems().find((anchor) => wandKey(anchor) === key) || null;
+  return wandItemList().find((item) => item.key === key) || null;
 }
 
 function tuckedWandKeys() {
   return new Set(settings.wandTucked.map((record) => record.key));
 }
 
+function wandIconClass(item) {
+  if (item.source === "extensions") {
+    const icon = item.element.querySelector(".extensionsMenuExtensionButton");
+    return icon ? [...icon.classList].filter((name) => name !== "extensionsMenuExtensionButton").join(" ") : "";
+  }
+  const icon = item.element.querySelector("i");
+  return icon ? icon.className : "";
+}
+
+function triggerWandItem(item) {
+  if (item.source === "extensions") {
+    // 部分扩展把点击监听挂在内部的 list-group-item 上，直接点容器不一定生效。
+    const target = item.element.querySelector(".list-group-item.interactable")
+      || item.element.querySelector(".interactable")
+      || item.element;
+    target.click();
+    return;
+  }
+  item.element.click();
+}
+
+function createWandRow(item, label) {
+  const iconClass = wandIconClass(item);
+  if (item.source === "extensions") {
+    const row = createElement("div", "list-group-item flex-container flexGap5 interactable");
+    const icon = createElement("div", `fa-fw extensionsMenuExtensionButton ${iconClass || "fa-solid fa-box"}`);
+    row.append(icon, createElement("span", "", label));
+    return row;
+  }
+  const row = createElement("a", "interactable");
+  row.append(createElement("i", iconClass || "fa-lg fa-solid fa-box"), createElement("span", "", label));
+  return row;
+}
+
 function applyWandTuck() {
   const keys = tuckedWandKeys();
   let matched = 0;
-  for (const anchor of wandItems()) {
-    const tucked = settings.entries.wand && keys.has(wandKey(anchor));
-    anchor.classList.toggle("gc-wand-tucked", tucked);
+  for (const item of wandItemList()) {
+    const tucked = settings.entries.wand && keys.has(item.key);
+    item.element.classList.toggle("gc-wand-tucked", tucked);
     if (tucked) matched++;
   }
-  if (matched !== lastWandCount) {
-    lastWandCount = matched;
-    renderWandBlock();
+  // 两个菜单共用同一份记录，用签名避免「换了一项但总数没变」时漏重绘。
+  const signature = `${matched}#${[...keys].sort().join("|")}`;
+  if (signature !== lastWandSignature) {
+    lastWandSignature = signature;
+    renderWandBlocks();
   }
 }
 
-function ensureWandBlock() {
-  const content = document.querySelector("#options .options-content");
-  if (!content) return;
-  let block = content.querySelector(":scope > .gc-wand-block");
-  if (!block) {
-    block = createElement("div", "gc-wand-block");
-    content.prepend(block);
-    renderWandBlock();
+function ensureWandBlocks() {
+  for (const [source, config] of Object.entries(WAND_SOURCES)) {
+    const root = config.root();
+    if (!root) continue;
+    let block = root.querySelector(`:scope > .gc-wand-block[data-gc-source="${source}"]`);
+    if (!block) {
+      block = createElement("div", "gc-wand-block");
+      block.dataset.gcSource = source;
+      root.prepend(block);
+      renderWandBlock(source);
+    }
   }
 }
 
 function refreshWandPosition() {
-  // 原生 optionsPopper 监听了窗口 resize，但展开镜像项时不会主动 update。
+  // 两个原生菜单的 Popper 都监听窗口 resize，展开新增项后借此重算位置。
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }
 
-function renderWandBlock() {
-  const block = document.querySelector("#options .gc-wand-block");
+function renderWandBlocks() {
+  for (const source of Object.keys(WAND_SOURCES)) renderWandBlock(source);
+}
+
+function renderWandBlock(source) {
+  const block = document.querySelector(`.gc-wand-block[data-gc-source="${source}"]`);
   if (!block) return;
   block.replaceChildren();
-  const tucked = wandEntries();
+  const tucked = wandItemList().filter((item) => item.source === source && tuckedWandKeys().has(item.key));
   if (!settings.entries.wand || !tucked.length) {
     block.hidden = true;
     return;
   }
   block.hidden = false;
-  if (!wandExpanded) {
-    const toggle = createElement("a", "gc-wand-toggle interactable");
-    toggle.append(createElement("i", "fa-lg fa-solid fa-box"), createElement("span", "", `更多按钮（${tucked.length}）`));
+  if (!wandExpanded[source]) {
+    const toggle = createWandRow({ source, element: document.createElement("div") }, `更多按钮（${tucked.length}）`);
+    toggle.classList.add("gc-wand-toggle");
     toggle.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      wandExpanded = true;
-      renderWandBlock();
+      wandExpanded[source] = true;
+      renderWandBlock(source);
       refreshWandPosition();
     });
     block.append(toggle);
     return;
   }
-  for (const { record, original } of tucked) {
-    const mirror = createElement("a", "gc-wand-mirror interactable");
-    const sourceIcon = original.querySelector("i");
-    const icon = document.createElement("i");
-    if (sourceIcon) icon.className = sourceIcon.className;
-    else icon.className = "fa-lg fa-solid fa-box";
-    mirror.append(icon, createElement("span", "", record.label || wandLabel(original)));
+  for (const item of tucked) {
+    const mirror = createWandRow(item, item.label);
+    mirror.classList.add("gc-wand-mirror");
     mirror.addEventListener("click", (event) => {
+      event.preventDefault();
       event.stopPropagation();
       closePopover();
-      original.click();
+      triggerWandItem(item);
     });
     block.append(mirror);
   }
-  const collapse = createElement("a", "gc-wand-collapse interactable");
-  collapse.append(createElement("i", "fa-lg fa-solid fa-box-open"), createElement("span", "", "收入匣子"));
+  const collapse = createWandRow({ source, element: document.createElement("div") }, "收入匣子");
+  collapse.classList.add("gc-wand-collapse");
   collapse.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    wandExpanded = false;
-    renderWandBlock();
+    wandExpanded[source] = false;
+    renderWandBlock(source);
     refreshWandPosition();
   });
   block.append(collapse);
 }
 
-function watchOptionsMenu() {
-  const options = byId("options");
-  if (!options || options.dataset.gcWatch) return;
-  options.dataset.gcWatch = "1";
-  new MutationObserver(() => {
-    if (getComputedStyle(options).display === "none" && wandExpanded) {
-      wandExpanded = false;
-      renderWandBlock();
-    }
-  }).observe(options, { attributes: true, attributeFilter: ["style", "class"] });
+function watchWandMenus() {
+  for (const [source, config] of Object.entries(WAND_SOURCES)) {
+    const root = config.root();
+    if (!root || root.dataset.gcWatch) continue;
+    root.dataset.gcWatch = "1";
+    new MutationObserver(() => {
+      if (getComputedStyle(root).display === "none" && wandExpanded[source]) {
+        wandExpanded[source] = false;
+        renderWandBlock(source);
+      }
+    }).observe(root, { attributes: true, attributeFilter: ["style", "class"] });
+  }
 }
 
 // ---------- 快捷回复匣子 ----------
@@ -894,21 +958,25 @@ function renderWandManage() {
   if (!host) return;
   host.replaceChildren();
   const keys = tuckedWandKeys();
-  const items = wandItems().filter((anchor) => !isExplicitlyHidden(anchor));
-  if (!items.length) {
-    host.append(createElement("div", "gc-empty", "未检测到魔法棒菜单项目。"));
-    return;
+  let total = 0;
+  for (const [source, config] of Object.entries(WAND_SOURCES)) {
+    const items = wandItems().filter((item) => item.source === source);
+    if (!items.length) continue;
+    total += items.length;
+    const group = createElement("div", "gc-manage-group");
+    group.append(createElement("div", "gc-pop-title", config.name));
+    for (const item of items) {
+      const label = createElement("label", "gc-check");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = keys.has(item.key);
+      input.dataset.wandTuck = item.key;
+      label.append(input, createElement("span", "", item.label));
+      group.append(label);
+    }
+    host.append(group);
   }
-  for (const anchor of items) {
-    const key = wandKey(anchor);
-    const label = createElement("label", "gc-check");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = keys.has(key);
-    input.dataset.wandTuck = key;
-    label.append(input, createElement("span", "", wandLabel(anchor)));
-    host.append(label);
-  }
+  if (!total) host.append(createElement("div", "gc-empty", "未检测到魔法棒或扩展菜单项目。"));
 }
 
 function renderQrManage() {
@@ -986,14 +1054,14 @@ function handleTuckChange(target) {
     const key = target.dataset.wandTuck;
     if (target.checked) {
       if (!settings.wandTucked.some((record) => record.key === key)) {
-        settings.wandTucked.push({ key, label: wandLabel(findWandItem(key) || {}) });
+        settings.wandTucked.push({ key, label: findWandItem(key)?.label || key });
       }
     } else {
       settings.wandTucked = settings.wandTucked.filter((record) => record.key !== key);
     }
     saveSettings();
     applyWandTuck();
-    setStatus(target.checked ? "已收进魔法棒匣子。" : "已放回魔法棒菜单。");
+    setStatus(target.checked ? "已收进匣子。" : "已放回菜单。");
     return true;
   }
   if ("qrTuck" in target.dataset) {
@@ -1086,8 +1154,8 @@ function ensureExtensionControls() {
 
 function applyEntrySettings() {
   ensureSendBar();
-  ensureWandBlock();
-  watchOptionsMenu();
+  ensureWandBlocks();
+  watchWandMenus();
   applyWandTuck();
   applyQrTuck();
   if (!settings.entries.qr && popAnchor === byId("gc-qr-casket")) closePopover();
@@ -1140,7 +1208,7 @@ function scheduleSync() {
   syncFrame = requestAnimationFrame(() => {
     syncFrame = 0;
     ensureSendBar();
-    ensureWandBlock();
+    ensureWandBlocks();
     applyWandTuck();
     applyQrTuck();
     ensureExtensionControls();

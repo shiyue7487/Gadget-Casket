@@ -19,7 +19,7 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.4`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.5`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
 - 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；不使用模态悬浮窗、桌面悬浮球或魔法棒作为设置入口。`entries.fab` 已废弃（旧配置保留兼容但界面不再显示）。
@@ -29,7 +29,9 @@
 
 ## 功能边界
 
-- 魔法棒保持原生按钮与菜单；被收起的菜单项 CSS 隐藏，从菜单顶部「更多按钮」展开镜像执行，点「收入匣子」收回，菜单关闭时自动复位。同步时不能无变化重建这些按钮；展开/收回后要刷新原生 Popper 定位。「更多按钮」块与原生菜单项之间用一条分隔横线隔开。
+- 魔法棒保持原生按钮与菜单；被收起的菜单项 CSS 隐藏，从菜单顶部「更多按钮」展开镜像执行，点「收入匣子」收回，菜单关闭时自动复位。同步时不能无变化重建这些按钮；展开/收回后要刷新原生 Popper 定位。
+- 收纳覆盖两个菜单，都走同一套记录与管理面板：原生魔法棒 `#options .options-content > a`（键为 `id` 或文字）和扩展菜单 `#extensionsMenu > div`（键加 `ext:` 前缀）。两者各自在菜单顶部生成「更多按钮」。
+- 扩展菜单项多为 `div`，真正的点击监听常在内部的 `.list-group-item.interactable` 上，镜像点击必须优先命中它而不是容器本身；`#extensionsMenu` 有 `max-height` + 内部滚动，展开不会撑破视口。「更多按钮」块与原生菜单项之间用一条分隔横线隔开。
 - 快捷回复栏保持原生显示；被收起的 QR 从紧贴发送键左侧的当前角色卡面圆形入口弹层执行（无角色或加载失败回退默认头像）；弹层复用原生 `popup` / `menu_button` 跟随当前皮肤（`quickReplyApi` 解析 `qr.execute`，CSS 隐藏原按钮）。卡面「匣」按钮左侧用一条分隔竖线与 QR 按钮隔开。
 - 自定义快捷输入勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现；不搬动第三方扩展 DOM。
 - 酒馆助手写入的原生 QR 与原生 QR 通过同一套 API 枚举收纳；未暴露 API 的扩展快捷输入不做收纳。
@@ -60,3 +62,4 @@
 - 万物匣子 Gadget-Casket（2026-12-12）：建立 git 仓库并推送 `origin/dev`（提交 `6d02621`，dev.2）；确立「每次改动同步 dev、仅用户明说才转正式版」规则，本机酒馆 1.18.0 实测通过。
 - 万物匣子 Gadget-Casket（2026-12-12）：修复「更多按钮」被同步重绘导致真实点击失效及展开后未刷新定位，字重继承原生菜单；QR 入口改为发送键正左侧的当前角色卡面，弹层复用原生 `popup` / `menu_button` 跟随皮肤（dev.3）；本机酒馆 1.18.0 真实点击实测通过，临时 QR 配置已恢复。
 - 万物匣子 Gadget-Casket（2026-12-12）：按用户反馈改为「设置面板内嵌扩展页」——`#gc-panel` 放进标准 `inline-drawer`（`#gc-extension-controls`），删除桌面悬浮球与魔法棒设置入口；魔法棒「更多按钮」块和发送键卡面「匣」入口各加一条分隔线；修复高清头像点击原图打不开（`file=` 参数）。版本 dev.4；扩展设置页内嵌已在酒馆 1.18.0 截图确认，高清头像点击为源码对照修复（该环境未连 API，未做真实点击实测）。
+- 万物匣子 Gadget-Casket（2026-12-12）：按用户反馈把收纳扩展到「扩展菜单」（`#extensionsMenu`）——管理面板分成「原生魔法棒 / 扩展菜单」两组，两处菜单顶部各生成「更多按钮」，扩展项镜像点击命中内部 `.list-group-item.interactable`；重绘改用签名判断，避免换项漏刷。版本 dev.5；酒馆 1.18.0 真实点击实测通过（扩展项收起/隐藏、更多按钮展开与收入匣子、镜像点击分发到原项），临时测试配置已恢复。

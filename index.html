@@ -24,11 +24,14 @@
   .gc-color-compensation { filter: invert(1) hue-rotate(180deg) !important; }
 
   /* 原生菜单项只镜像行为，字体、颜色和字重完全沿用当前皮肤。 */
-  #options .options-content a.gc-wand-tucked { display: none !important; }
+  #options .options-content a.gc-wand-tucked,
+  #extensionsMenu > div.gc-wand-tucked { display: none !important; }
   .gc-wand-block { display: flex; flex-direction: column; }
   .gc-wand-block:not([hidden]) { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--SmartThemeBorderColor); }
   .gc-wand-toggle, .gc-wand-collapse { cursor: pointer; color: inherit; font-weight: inherit; }
   .gc-wand-toggle span, .gc-wand-collapse span { font-weight: inherit; }
+  .gc-manage-group { display: grid; gap: 2px; margin-bottom: 10px; }
+  .gc-manage-group .gc-check { padding: 3px 0; }
 
   /* 自定义固定按钮独立一排；卡面匣子直接插入发送键前。 */
   #gc-sendbar { display: flex; min-width: 0; flex: none; align-items: center; gap: 3px; margin-right: 5px; }
@@ -195,20 +198,20 @@
       <div class="gc-brand"><strong id="gc-panel-title">万物匣子</strong><span>Gadget-Casket · 测试版 · 设置面板在「扩展程序」里</span></div>
     </header>
     <main class="gc-main">
-      <p class="gc-intro">常用的留在原位，不常用的收进匣子：魔法棒菜单里被收起的项目从「更多按钮」展开；快捷回复里被收起的按钮从发送键左侧的「匣」打开。这里修改会立即保存。</p>
+      <p class="gc-intro">常用的留在原位，不常用的收进匣子：原生魔法棒和扩展菜单里被收起的项目各自从菜单顶部「更多按钮」展开；快捷回复里被收起的按钮从发送键左侧的卡面打开。这里修改会立即保存。</p>
 
       <section class="gc-card">
         <div class="gc-card-head"><h2>入口</h2></div>
         <div class="gc-settings-grid">
-          <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>魔法棒匣子<small>在魔法棒菜单顶部加入「更多按钮」，收纳不用的菜单项。</small></span></label>
-          <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>快捷回复匣子<small>在发送键左侧加入「匣」按钮，收纳不用的 QR 按钮。</small></span></label>
+          <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>菜单匣子<small>在原生魔法棒与扩展菜单顶部加入「更多按钮」，收纳不用的菜单项。</small></span></label>
+          <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>快捷回复匣子<small>在发送键左侧加入卡面按钮，收纳不用的 QR 按钮。</small></span></label>
         </div>
       </section>
 
       <section class="gc-card">
-        <div class="gc-card-head"><h2>魔法棒整理</h2></div>
+        <div class="gc-card-head"><h2>菜单整理</h2></div>
         <div class="gc-editor-list" id="gc-wand-manage"></div>
-        <p class="gc-card-note">勾选 = 收进匣子。收起的项目在魔法棒菜单顶部「更多按钮」里展开，点「收入匣子」收回；其余项目照常显示。</p>
+        <p class="gc-card-note">分成「原生魔法棒」和「扩展菜单」两组。勾选 = 收进匣子；收起的项目从对应菜单顶部的「更多按钮」展开，点「收入匣子」收回，其余项目照常显示。</p>
       </section>
 
       <section class="gc-card">
