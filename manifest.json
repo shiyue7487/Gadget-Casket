@@ -1,0 +1,10 @@
+{
+  "display_name": "万物匣子(测试版)",
+  "loading_order": 20,
+  "requires": [],
+  "optional": [],
+  "js": "dist/index.js",
+  "author": "shiyue7487",
+  "version": "0.1.0-dev.2",
+  "auto_update": false
+}

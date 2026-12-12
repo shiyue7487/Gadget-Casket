@@ -1,0 +1,321 @@
+<style>
+  :root {
+    --gc-bg: var(--SmartThemeBlurTintColor, #16171d);
+    --gc-panel: var(--SmartThemeChatTintColor, #202128);
+    --gc-card: color-mix(in srgb, var(--SmartThemeBodyColor, #f2f0f5) 6%, var(--gc-panel));
+    --gc-soft: color-mix(in srgb, var(--SmartThemeBodyColor, #f2f0f5) 11%, var(--gc-panel));
+    --gc-line: color-mix(in srgb, var(--SmartThemeBodyColor, #f2f0f5) 17%, transparent);
+    --gc-text: var(--SmartThemeBodyColor, #f2f0f5);
+    --gc-muted: color-mix(in srgb, var(--SmartThemeBodyColor, #f2f0f5) 68%, transparent);
+    --gc-accent: var(--SmartThemeEmColor, #d3b78a);
+    --gc-accent-bg: color-mix(in srgb, var(--gc-accent) 18%, var(--gc-panel));
+    --gc-danger: #dc8383;
+  }
+
+  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab, #gc-extension-controls, #gc-extension-controls * { box-sizing: border-box; }
+  #gc-panel, #gc-popover, #gc-sendbar, #gc-fab, #gc-extension-controls {
+    color: var(--gc-text);
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-fab[hidden] { display: none !important; }
+  #gc-panel button, #gc-panel input, #gc-panel textarea, #gc-panel select,
+  #gc-popover button, #gc-sendbar button, #gc-fab { font: inherit; }
+
+  .gc-color-compensation { filter: invert(1) hue-rotate(180deg) !important; }
+
+  /* 魔法棒匣子：被收起的原生菜单项直接隐藏，镜像按钮在「更多按钮」下出现 */
+  #options .options-content a.gc-wand-tucked { display: none !important; }
+  .gc-wand-block { display: flex; flex-direction: column; }
+  .gc-wand-toggle, .gc-wand-collapse { cursor: pointer; color: var(--gc-accent); }
+  .gc-wand-toggle span, .gc-wand-collapse span { font-weight: 550; }
+
+  /* 输入栏：自定义固定按钮 + 匣子按钮，位于发送键左侧 */
+  #gc-sendbar { display: flex; min-width: 0; flex: none; align-items: center; gap: 3px; margin-right: 5px; }
+  .gc-pin-slot { display: flex; min-width: 0; overflow: hidden; align-items: center; gap: 3px; }
+  .gc-pin-button {
+    max-width: 110px;
+    min-height: 30px;
+    padding: 4px 10px;
+    overflow: hidden;
+    border: 1px solid var(--gc-line);
+    border-radius: 8px;
+    color: var(--gc-text);
+    background: var(--gc-soft);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .gc-pin-button:hover { border-color: var(--gc-accent); color: var(--gc-accent); }
+  .gc-casket-button {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    border: 1px solid var(--gc-accent);
+    border-radius: 9px;
+    color: var(--gc-accent);
+    background: var(--gc-accent-bg);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .gc-casket-button:hover { filter: brightness(1.15); }
+
+  /* 收起的 QR 原按钮隐藏，从匣子弹层执行 */
+  .qr--button.gc-qr-tucked { display: none !important; }
+
+  #gc-fab {
+    position: fixed;
+    right: 18px;
+    bottom: 150px;
+    z-index: 9985;
+    display: grid;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    border: 1px solid var(--gc-accent);
+    border-radius: 14px;
+    color: var(--gc-accent);
+    background: var(--gc-bg);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 28%);
+    font-size: 17px;
+    cursor: pointer;
+  }
+  #gc-fab:hover { background: var(--gc-accent-bg); }
+
+  #gc-popover {
+    position: fixed;
+    z-index: 9990;
+    display: flex;
+    width: min(340px, calc(100vw - 24px));
+    overflow: hidden;
+    flex-direction: column;
+    border: 1px solid var(--gc-line);
+    border-radius: 16px;
+    background: var(--gc-panel);
+    box-shadow: 0 18px 50px rgb(0 0 0 / 40%);
+  }
+  .gc-pop-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--gc-line); }
+  .gc-pop-head > div { min-width: 0; flex: 1; }
+  .gc-pop-head strong { display: block; font-size: 13px; }
+  .gc-pop-head span { display: block; margin-top: 2px; color: var(--gc-muted); font-size: 10px; }
+  .gc-icon-button {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    place-items: center;
+    border: 0;
+    border-radius: 9px;
+    color: var(--gc-muted);
+    background: transparent;
+    cursor: pointer;
+  }
+  .gc-icon-button:hover { color: var(--gc-text); background: var(--gc-soft); }
+  #gc-pop-content { overflow-x: hidden; overflow-y: auto; max-height: 52vh; padding: 9px; overscroll-behavior: contain; scrollbar-width: thin; }
+  .gc-pop-section + .gc-pop-section { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--gc-line); }
+  .gc-pop-title { margin: 2px 5px 7px; color: var(--gc-muted); font-size: 10px; letter-spacing: .06em; }
+  .gc-pop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .gc-pop-item {
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 9px;
+    overflow: hidden;
+    border: 1px solid var(--gc-line);
+    border-radius: 11px;
+    color: var(--gc-text);
+    background: var(--gc-card);
+    text-align: left;
+    cursor: pointer;
+  }
+  .gc-pop-item:hover { border-color: var(--gc-accent); background: var(--gc-accent-bg); }
+  .gc-pop-item strong, .gc-pop-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gc-pop-item strong { font-size: 11px; font-weight: 550; }
+  .gc-pop-item span { margin-top: 4px; color: var(--gc-muted); font-size: 9px; }
+  .gc-empty { padding: 16px 10px; color: var(--gc-muted); font-size: 11px; line-height: 1.6; text-align: center; }
+
+  #gc-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgb(4 4 8 / 68%);
+  }
+  .gc-window {
+    display: flex;
+    width: min(100%, 680px);
+    height: min(850px, calc(100vh - 32px));
+    height: min(850px, calc(100dvh - 32px));
+    min-height: 0;
+    overflow: hidden;
+    flex-direction: column;
+    border: 1px solid var(--gc-line);
+    border-radius: 22px;
+    background: var(--gc-panel);
+    box-shadow: 0 28px 90px rgb(0 0 0 / 45%);
+  }
+  .gc-appbar { display: flex; flex: none; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--gc-line); }
+  .gc-logo { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border: 1px solid var(--gc-accent); border-radius: 12px; color: var(--gc-accent); background: var(--gc-accent-bg); }
+  .gc-brand { min-width: 0; flex: 1; }
+  .gc-brand strong { display: block; font-size: 15px; }
+  .gc-brand span { display: block; margin-top: 3px; color: var(--gc-muted); font-size: 10px; }
+  .gc-main { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; overscroll-behavior: contain; scrollbar-width: thin; }
+  .gc-intro { margin: 0 2px 15px; color: var(--gc-muted); font-size: 11px; line-height: 1.7; }
+  .gc-card { margin-bottom: 12px; padding: 14px; border: 1px solid var(--gc-line); border-radius: 16px; background: var(--gc-card); }
+  .gc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .gc-card-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .gc-card-note { margin: 7px 0 0; color: var(--gc-muted); font-size: 10px; line-height: 1.65; }
+  .gc-button {
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--gc-line);
+    border-radius: 10px;
+    color: var(--gc-text);
+    background: var(--gc-soft);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .gc-button:hover { border-color: var(--gc-accent); }
+  .gc-button.primary { border-color: var(--gc-accent); color: var(--gc-accent); background: var(--gc-accent-bg); }
+  .gc-button.danger { color: var(--gc-danger); }
+  .gc-button:disabled { opacity: .45; cursor: not-allowed; }
+  .gc-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+  .gc-check { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; font-size: 11px; line-height: 1.5; cursor: pointer; }
+  .gc-check input { flex: none; margin: 2px 0 0; accent-color: var(--gc-accent); }
+  .gc-check small { display: block; margin-top: 2px; color: var(--gc-muted); font-size: 9px; }
+  .gc-scope { display: inline-flex; gap: 4px; margin-bottom: 10px; padding: 3px; border-radius: 10px; background: var(--gc-soft); }
+  .gc-scope button { min-height: 28px; padding: 4px 12px; border: 0; border-radius: 8px; color: var(--gc-muted); background: transparent; font-size: 10px; cursor: pointer; }
+  .gc-scope button.active { color: var(--gc-accent); background: var(--gc-panel); }
+  .gc-scope-note { margin: 0 0 10px; color: var(--gc-muted); font-size: 10px; }
+  .gc-editor-list { display: grid; gap: 8px; }
+  .gc-editor-item { padding: 11px; border: 1px solid var(--gc-line); border-radius: 12px; background: var(--gc-soft); }
+  .gc-editor-top { display: flex; align-items: center; gap: 10px; }
+  .gc-editor-top .gc-input { flex: 1; }
+  .gc-enabled { display: inline-flex; align-items: center; gap: 5px; color: var(--gc-muted); font-size: 10px; white-space: nowrap; }
+  .gc-enabled input { margin: 0; accent-color: var(--gc-accent); }
+  .gc-editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; margin-top: 8px; }
+  .gc-editor-fields.automation { grid-template-columns: 90px minmax(0, 1fr) 145px; }
+  .gc-field { min-width: 0; }
+  .gc-field label { display: block; margin: 0 0 4px 2px; color: var(--gc-muted); font-size: 9px; }
+  .gc-field.full { grid-column: 1 / -1; }
+  .gc-input, .gc-select, .gc-textarea {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--gc-line);
+    border-radius: 9px;
+    color: var(--gc-text);
+    background: var(--gc-panel);
+    font-size: 11px;
+  }
+  .gc-input, .gc-select { height: 34px; padding: 5px 9px; }
+  .gc-textarea { min-height: 62px; padding: 8px 9px; resize: vertical; line-height: 1.5; }
+  .gc-editor-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  .gc-item-kind { color: var(--gc-muted); font-size: 9px; }
+  .gc-inline-form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gc-inline-form .gc-input { width: 160px; }
+  .gc-code { padding: 1px 4px; border-radius: 4px; color: var(--gc-accent); background: var(--gc-soft); font-family: ui-monospace, Consolas, monospace; }
+  #gc-status { flex: none; min-height: 35px; margin: 0; padding: 9px 16px; border-top: 1px solid var(--gc-line); color: var(--gc-muted); font-size: 10px; line-height: 1.6; }
+
+  @media (max-width: 560px) {
+    #gc-panel { padding: 0; }
+    .gc-window { width: 100%; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
+    .gc-main { padding: 12px; }
+    .gc-settings-grid { grid-template-columns: 1fr; }
+    .gc-editor-fields, .gc-editor-fields.automation { grid-template-columns: 1fr; }
+    .gc-field.full { grid-column: auto; }
+    .gc-pop-grid { grid-template-columns: 1fr 1fr; }
+    #gc-fab { right: 12px; bottom: 144px; }
+    .gc-pin-button { max-width: 84px; }
+  }
+</style>
+
+<button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子">匣</button>
+
+<section id="gc-popover" hidden aria-label="万物匣子">
+  <div class="gc-pop-head">
+    <div><strong>匣子</strong><span>收起的入口与自定义快捷输入</span></div>
+    <button class="gc-icon-button" type="button" data-gc-open-manager title="管理万物匣子" aria-label="管理万物匣子">☰</button>
+    <button class="gc-icon-button" type="button" data-gc-close-pop title="关闭" aria-label="关闭">×</button>
+  </div>
+  <div id="gc-pop-content"></div>
+</section>
+
+<div id="gc-panel" hidden role="dialog" aria-modal="true" aria-labelledby="gc-panel-title">
+  <div class="gc-window">
+    <header class="gc-appbar">
+      <div class="gc-logo">匣</div>
+      <div class="gc-brand"><strong id="gc-panel-title">万物匣子</strong><span>Gadget-Casket · 测试版</span></div>
+      <button class="gc-icon-button" type="button" data-gc-close-panel title="关闭" aria-label="关闭">×</button>
+    </header>
+    <main class="gc-main">
+      <p class="gc-intro">常用的留在原位，不常用的收进匣子：魔法棒菜单里被收起的项目从「更多按钮」展开；快捷回复里被收起的按钮从发送键左侧的「匣」打开。这里修改会立即保存。</p>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>入口</h2></div>
+        <div class="gc-settings-grid">
+          <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>魔法棒匣子<small>在魔法棒菜单顶部加入「更多按钮」，收纳不用的菜单项。</small></span></label>
+          <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>快捷回复匣子<small>在发送键左侧加入「匣」按钮，收纳不用的 QR 按钮。</small></span></label>
+          <label class="gc-check"><input type="checkbox" data-setting="entries.fab"><span>悬浮小按钮<small>页面右下角悬浮入口，打开同一个匣子弹层。</small></span></label>
+        </div>
+      </section>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>魔法棒整理</h2></div>
+        <div class="gc-editor-list" id="gc-wand-manage"></div>
+        <p class="gc-card-note">勾选 = 收进匣子。收起的项目在魔法棒菜单顶部「更多按钮」里展开，点「收入匣子」收回；其余项目照常显示。</p>
+      </section>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>快捷回复整理</h2></div>
+        <div class="gc-editor-list" id="gc-qr-manage"></div>
+        <p class="gc-card-note">勾选 = 收进匣子。收起的按钮从发送键左侧的「匣」执行；其余按钮照常摆在快捷栏。</p>
+      </section>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>自定义快捷输入</h2><button class="gc-button primary" type="button" data-gc-add-quick>新增快捷输入</button></div>
+        <div class="gc-scope" aria-label="快捷输入范围">
+          <button type="button" data-gc-quick-scope="global">全局</button>
+          <button type="button" data-gc-quick-scope="character">当前角色</button>
+        </div>
+        <p class="gc-scope-note" id="gc-quick-scope-note"></p>
+        <div class="gc-editor-list" id="gc-quick-list"></div>
+        <p class="gc-card-note">勾选「固定」会把按钮直接摆在发送键左侧；不固定的项目收在匣子弹层里。「仅写入楼层」只追加一条用户消息，不请求 AI；「执行指令」需填写以 <span class="gc-code">/</span> 开头的斜杠指令。</p>
+      </section>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>间隔发送指令</h2><button class="gc-button primary" type="button" data-gc-add-auto>新增自动指令</button></div>
+        <div class="gc-scope" aria-label="自动指令范围">
+          <button type="button" data-gc-auto-scope="global">全局</button>
+          <button type="button" data-gc-auto-scope="character">当前角色</button>
+        </div>
+        <p class="gc-scope-note" id="gc-auto-scope-note"></p>
+        <div class="gc-editor-list" id="gc-auto-list"></div>
+        <p class="gc-card-note">按当前聊天的新楼层计数，进度保存在聊天元数据中。切换聊天不会重置已经保存的进度；禁用项目不会计数。</p>
+      </section>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>隐藏楼层工具</h2></div>
+        <div class="gc-inline-form">
+          <input class="gc-input" id="gc-floor-selector" value="last:1" aria-label="楼层范围" spellcheck="false">
+          <button class="gc-button" type="button" data-gc-floor="hide">隐藏</button>
+          <button class="gc-button" type="button" data-gc-floor="unhide">恢复</button>
+        </div>
+        <p class="gc-card-note">楼层从 0 开始，支持 <span class="gc-code">3</span>、<span class="gc-code">2-5</span>、<span class="gc-code">last:3</span>、<span class="gc-code">all</span>。也可在输入框使用 <span class="gc-code">/gc-hide last:3</span> 或 <span class="gc-code">/gc-unhide 2-5</span>。隐藏仅排除出提示词，不删除消息。</p>
+      </section>
+
+      <section class="gc-card">
+        <div class="gc-card-head"><h2>图像增强</h2></div>
+        <div class="gc-settings-grid">
+          <label class="gc-check"><input type="checkbox" data-setting="appearance.hdAvatar"><span>高清头像<small>把角色与用户头像缩略图替换为原图；加载失败会退回缩略图。</small></span></label>
+          <label class="gc-check"><input type="checkbox" data-setting="appearance.preserveColor"><span>头像 / 卡面保色<small>检测到常见反色美化时，对头像和角色卡面做反向补偿。</small></span></label>
+        </div>
+        <p class="gc-card-note">两项默认关闭。高清原图会增加流量；特殊或多层叠加滤镜不保证完全还原，不会改变正文与其他图片。</p>
+      </section>
+    </main>
+    <p id="gc-status" role="status">配置保存在酒馆扩展设置中。</p>
+  </div>
+</div>
