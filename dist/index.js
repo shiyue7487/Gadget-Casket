@@ -383,13 +383,13 @@ function renderPopover() {
 // 原生魔法棒（#options）和扩展菜单（#extensionsMenu）都允许收纳，前者是 a，后者是 div。
 const WAND_SOURCES = {
   options: {
-    name: "原生魔法棒",
+    name: "原生工具栏",
     root: () => document.querySelector("#options .options-content"),
     selector: ":scope > a",
     prefix: "",
   },
   extensions: {
-    name: "扩展菜单",
+    name: "魔法棒（扩展工具栏）",
     root: () => document.getElementById("extensionsMenu"),
     selector: ":scope > div",
     prefix: "ext:",
@@ -435,13 +435,33 @@ function wandIconClass(item) {
   return icon ? icon.className : "";
 }
 
+function simulatePointerClick(target) {
+  // 部分扩展监听的是 pointerdown / mousedown，单发 click 不会触发，必须补齐指针序列。
+  const rect = target.getBoundingClientRect();
+  const base = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: window,
+    clientX: rect.left + rect.width / 2,
+    clientY: rect.top + rect.height / 2,
+    button: 0,
+  };
+  const pointer = { ...base, pointerId: 1, pointerType: "mouse", isPrimary: true };
+  target.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  target.dispatchEvent(new MouseEvent("mousedown", { ...base, buttons: 1 }));
+  target.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0 }));
+  target.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0 }));
+  target.dispatchEvent(new MouseEvent("click", { ...base, buttons: 0, detail: 1 }));
+}
+
 function triggerWandItem(item) {
   if (item.source === "extensions") {
     // 部分扩展把点击监听挂在内部的 list-group-item 上，直接点容器不一定生效。
     const target = item.element.querySelector(".list-group-item.interactable")
       || item.element.querySelector(".interactable")
       || item.element;
-    target.click();
+    simulatePointerClick(target);
     return;
   }
   item.element.click();
