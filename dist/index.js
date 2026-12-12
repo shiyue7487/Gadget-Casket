@@ -211,7 +211,9 @@ function pinnedCustomEntries() {
 
 function ensureSendBar() {
   const right = document.querySelector("#rightSendForm");
-  if (!right) return;
+  const sendButton = byId("send_but");
+  if (!right || !sendButton) return;
+
   let bar = byId("gc-sendbar");
   if (!bar) {
     bar = createElement("div");
@@ -219,21 +221,13 @@ function ensureSendBar() {
     const slot = createElement("div");
     slot.id = "gc-pin-slot";
     slot.className = "gc-pin-slot";
-    const casket = createElement("button", "gc-casket-button", "匣");
-    casket.type = "button";
-    casket.id = "gc-qr-casket";
-    casket.title = "打开快捷回复匣子";
-    casket.setAttribute("aria-label", "打开快捷回复匣子");
-    bar.append(slot, casket);
+    bar.append(slot);
     right.insertAdjacentElement("beforebegin", bar);
-    casket.addEventListener("click", (event) => {
-      event.stopPropagation();
-      togglePopover(casket);
-    });
   }
   const slot = byId("gc-pin-slot");
   slot.replaceChildren();
-  for (const entry of pinnedCustomEntries()) {
+  const pinned = pinnedCustomEntries();
+  for (const entry of pinned) {
     const pin = createElement("button", "gc-pin-button", entry.label);
     pin.type = "button";
     pin.title = `${entry.label} · ${ACTIONS[entry.action]}`;
@@ -242,8 +236,40 @@ function ensureSendBar() {
     });
     slot.append(pin);
   }
-  byId("gc-qr-casket").hidden = !settings.entries.qr;
-  bar.hidden = !settings.entries.qr && !pinnedCustomEntries().length;
+  bar.hidden = !pinned.length;
+
+  let casket = byId("gc-qr-casket");
+  if (!casket) {
+    casket = createElement("div", "gc-casket-button interactable");
+    casket.id = "gc-qr-casket";
+    casket.setAttribute("role", "button");
+    casket.setAttribute("tabindex", "0");
+    const image = document.createElement("img");
+    image.alt = "当前角色卡面";
+    casket.append(image);
+    const open = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      togglePopover(casket);
+    };
+    casket.addEventListener("click", open);
+    casket.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") open(event);
+    });
+  }
+  // 必须紧跟发送键，避免自定义皮肤把独立按钮条定位到输入区角落。
+  if (casket.nextElementSibling !== sendButton) sendButton.insertAdjacentElement("beforebegin", casket);
+  const character = currentCharacter();
+  const avatar = character?.avatar;
+  const source = avatar ? `/characters/${encodeURIComponent(avatar)}` : "/img/ai4.png";
+  const image = casket.querySelector("img");
+  if (image.getAttribute("src") !== source) image.src = source;
+  image.onerror = () => {
+    if (!image.src.endsWith("/img/ai4.png")) image.src = "/img/ai4.png";
+  };
+  casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
+  casket.setAttribute("aria-label", casket.title);
+  casket.hidden = !settings.entries.qr;
 }
 
 // ---------- 匣子弹层 ----------
@@ -277,7 +303,7 @@ function togglePopover(anchor) {
 }
 
 function createPopButton(label, subtitle, handler) {
-  const button = createElement("button", "gc-pop-item");
+  const button = createElement("button", "menu_button gc-pop-item");
   button.type = "button";
   button.title = subtitle ? `${label} · ${subtitle}` : label;
   button.append(createElement("strong", "", label), createElement("span", "", subtitle || "点击执行"));
@@ -399,8 +425,13 @@ function ensureWandBlock() {
   if (!block) {
     block = createElement("div", "gc-wand-block");
     content.prepend(block);
+    renderWandBlock();
   }
-  renderWandBlock();
+}
+
+function refreshWandPosition() {
+  // 原生 optionsPopper 监听了窗口 resize，但展开镜像项时不会主动 update。
+  requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }
 
 function renderWandBlock() {
@@ -417,9 +448,11 @@ function renderWandBlock() {
     const toggle = createElement("a", "gc-wand-toggle interactable");
     toggle.append(createElement("i", "fa-lg fa-solid fa-box"), createElement("span", "", `更多按钮（${tucked.length}）`));
     toggle.addEventListener("click", (event) => {
+      event.preventDefault();
       event.stopPropagation();
       wandExpanded = true;
       renderWandBlock();
+      refreshWandPosition();
     });
     block.append(toggle);
     return;
@@ -441,9 +474,11 @@ function renderWandBlock() {
   const collapse = createElement("a", "gc-wand-collapse interactable");
   collapse.append(createElement("i", "fa-lg fa-solid fa-box-open"), createElement("span", "", "收入匣子"));
   collapse.addEventListener("click", (event) => {
+    event.preventDefault();
     event.stopPropagation();
     wandExpanded = false;
     renderWandBlock();
+    refreshWandPosition();
   });
   block.append(collapse);
 }

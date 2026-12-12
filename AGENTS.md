@@ -19,8 +19,8 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.1`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
-- 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、快捷抽屉 DOM）/ `dist/index.js`（全部行为）
+- 当前版本：`0.1.0-dev.3`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
 - 自动指令计数：当前聊天 `chat_metadata.gadgetCasket.automationCounts`，通过 `saveMetadataDebounced()` 保存
 - 角色专属配置键：角色 `avatar` 文件名；监听 `CHARACTER_RENAMED` 迁移
@@ -28,8 +28,8 @@
 
 ## 功能边界
 
-- 魔法棒保持原生按钮与菜单；被收起的菜单项 CSS 隐藏，从菜单顶部「更多按钮」展开镜像执行，点「收入匣子」收回，菜单关闭时自动复位。
-- 快捷回复栏保持原生显示；被收起的 QR 从发送键左侧「匣」按钮的弹层执行（`quickReplyApi` 解析 `qr.execute`，CSS 隐藏原按钮）。
+- 魔法棒保持原生按钮与菜单；被收起的菜单项 CSS 隐藏，从菜单顶部「更多按钮」展开镜像执行，点「收入匣子」收回，菜单关闭时自动复位。同步时不能无变化重建这些按钮；展开/收回后要刷新原生 Popper 定位。
+- 快捷回复栏保持原生显示；被收起的 QR 从紧贴发送键左侧的当前角色卡面圆形入口弹层执行（无角色或加载失败回退默认头像）；弹层复用原生 `popup` / `menu_button` 跟随当前皮肤（`quickReplyApi` 解析 `qr.execute`，CSS 隐藏原按钮）。
 - 自定义快捷输入勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现；不搬动第三方扩展 DOM。
 - 酒馆助手写入的原生 QR 与原生 QR 通过同一套 API 枚举收纳；未暴露 API 的扩展快捷输入不做收纳。
 - 自有快捷输入支持：填入输入框、发送并生成、仅写入楼层、执行斜杠指令。
@@ -40,7 +40,7 @@
 ## 实测流程（PC）
 
 1. 本机酒馆位于 `D:\SillyTavern-1.18.0`，把本目录同步或复制为 `public/scripts/extensions/third-party/Gadget-Casket`。
-2. 刷新酒馆，使用浏览器检查控制台、输入区抽屉、QR 执行、配置持久化与角色切换。
+2. 刷新酒馆，使用浏览器检查控制台、卡面入口与弹层、QR 执行、配置持久化与角色切换。
 3. 写酒馆目录需要关闭沙箱；不要触碰无关扩展，不要停掉其他 Node 进程。
 4. 未在浏览器实测的功能必须明确标注「仅静态检查」，不能把推断写成通过。
 
@@ -56,3 +56,4 @@
 - 万物匣子 Gadget-Casket（2026-12-12）：建立测试版协作协议与项目边界；签名使用软件名，不使用模型名。
 - 万物匣子 Gadget-Casket（2026-12-12）：按用户反馈重构为「匣子收纳」模式——魔法棒菜单内嵌「更多按钮」，QR 匣子按钮置于发送键左侧；弃用整体抽屉聚合（dev.2）。
 - 万物匣子 Gadget-Casket（2026-12-12）：建立 git 仓库并推送 `origin/dev`（提交 `6d02621`，dev.2）；确立「每次改动同步 dev、仅用户明说才转正式版」规则，本机酒馆 1.18.0 实测通过。
+- 万物匣子 Gadget-Casket（2026-12-12）：修复「更多按钮」被同步重绘导致真实点击失效及展开后未刷新定位，字重继承原生菜单；QR 入口改为发送键正左侧的当前角色卡面，弹层复用原生 `popup` / `menu_button` 跟随皮肤（dev.3）；本机酒馆 1.18.0 真实点击实测通过，临时 QR 配置已恢复。
