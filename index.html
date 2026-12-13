@@ -10,7 +10,7 @@
     --gc-accent: var(--SmartThemeEmColor, #d3b78a);
     --gc-accent-bg: color-mix(in srgb, var(--gc-accent) 18%, var(--gc-panel));
     --gc-danger: #dc8383;
-    --gc-mini-size: 18px;
+    --gc-fab-size: 48px;
   }
 
   #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab { box-sizing: border-box; }
@@ -57,65 +57,85 @@
   .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
   .gc-casket-button img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 
-  /* 万物匣子自己的悬浮球：右下角独立入口，视觉跟随当前皮肤。 */
+  /* 万物匣子悬浮球：立体圆球（白色描边 + 径向渐变 + 玻璃高光 + 内外阴影），跟随皮肤主色。 */
+  #gc-fab, .gc-fab-mini {
+    border: 2px solid color-mix(in srgb, var(--SmartThemeBodyColor, #fff) 88%, transparent);
+    border-radius: 50%;
+    color: var(--gc-accent);
+    background:
+      radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--gc-accent) 46%, #4a4a52) 0%, color-mix(in srgb, var(--gc-accent) 20%, #2b2b31) 46%, #1b1b21 100%);
+    box-shadow:
+      0 10px 26px rgb(0 0 0 / 42%),
+      inset 0 2px 3px rgb(255 255 255 / 26%),
+      inset 0 -5px 10px rgb(0 0 0 / 40%);
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 50%);
+  }
+  #gc-fab::before, .gc-fab-mini::before {
+    content: "";
+    position: absolute;
+    top: 7%;
+    left: 15%;
+    width: 42%;
+    height: 27%;
+    border-radius: 50%;
+    background: linear-gradient(180deg, rgb(255 255 255 / 46%), rgb(255 255 255 / 0%));
+    transform: rotate(-18deg);
+    pointer-events: none;
+  }
   #gc-fab {
     position: fixed;
     right: 18px;
     bottom: 150px;
-    z-index: 9985;
+    z-index: 9986;
     display: grid;
-    width: 46px;
-    height: 46px;
+    width: var(--gc-fab-size);
+    height: var(--gc-fab-size);
     place-items: center;
-    border: 1px solid var(--gc-accent);
-    border-radius: 50%;
-    color: var(--gc-accent);
-    background: var(--gc-panel);
-    box-shadow: 0 8px 26px rgb(0 0 0 / 32%);
-    font-size: 17px;
-    font-weight: 600;
+    padding: 0;
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: calc(var(--gc-fab-size) * 0.44);
     cursor: pointer;
-    transition: transform .15s ease, background .15s ease;
+    transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), box-shadow .18s ease;
   }
-  #gc-fab:hover { background: var(--gc-accent-bg); transform: translateY(-2px); }
+  #gc-fab:hover { transform: translateY(-3px) scale(1.06); }
+  #gc-fab.gc-fab-open { transform: scale(.9); box-shadow: 0 5px 14px rgb(0 0 0 / 38%), inset 0 2px 2px rgb(255 255 255 / 18%), inset 0 -3px 6px rgb(0 0 0 / 44%); }
 
-  /* 悬浮按钮收拢后：悬浮球展开成一排胶囊小球，图标沿用原按钮、体积缩小。 */
+  /* 悬浮按钮收拢后：从匣子球正上方向上展开一列同尺寸立体圆球。 */
   #gc-fab-tray {
     position: fixed;
     right: 18px;
-    bottom: 204px;
-    z-index: 9986;
+    bottom: calc(150px + var(--gc-fab-size) + 12px);
+    z-index: 9985;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 7px;
-    padding: 8px;
-    border: 1px solid var(--gc-accent);
-    border-radius: 14px;
-    background: var(--gc-panel);
-    box-shadow: 0 8px 26px rgb(0 0 0 / 32%);
+    align-items: center;
+    gap: 9px;
   }
   .gc-fab-mini {
+    position: relative;
     display: grid;
-    width: var(--gc-mini-size);
-    height: var(--gc-mini-size);
+    width: var(--gc-fab-size);
+    height: var(--gc-fab-size);
     place-items: center;
     padding: 0;
-    border: 1px solid var(--gc-line);
-    border-radius: 50%;
-    color: var(--gc-accent);
-    background: var(--gc-soft);
+    font-size: calc(var(--gc-fab-size) * 0.42);
     cursor: pointer;
-    transition: transform .12s ease, border-color .12s ease;
+    animation: gc-fab-mini-in .24s cubic-bezier(.34, 1.56, .64, 1) backwards;
+    transition: transform .14s ease, box-shadow .14s ease;
   }
-  .gc-fab-mini:hover { border-color: var(--gc-accent); transform: scale(1.12); }
+  .gc-fab-mini:hover { transform: scale(1.08); box-shadow: 0 12px 30px rgb(0 0 0 / 48%), inset 0 2px 3px rgb(255 255 255 / 34%), inset 0 -5px 10px rgb(0 0 0 / 38%); }
   .gc-fab-mini img, .gc-fab-mini svg {
-    width: 70%;
-    height: 70%;
+    position: relative;
+    z-index: 1;
+    width: 56%;
+    height: 56%;
     object-fit: contain;
     pointer-events: none;
   }
-  .gc-fab-mini .gc-fab-mini-glyph { font-size: calc(var(--gc-mini-size) * 0.62); line-height: 1; pointer-events: none; }
+  .gc-fab-mini .gc-fab-mini-glyph { position: relative; z-index: 1; font-size: calc(var(--gc-fab-size) * 0.44); line-height: 1; pointer-events: none; }
+  @keyframes gc-fab-mini-in { from { opacity: 0; transform: translateY(14px) scale(.72); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
   /* 收起的 QR 原按钮隐藏，从匣子弹层执行。 */
   .qr--button.gc-qr-tucked { display: none !important; }
@@ -286,10 +306,10 @@
         <div class="gc-card-head"><h2>悬浮按钮整理</h2></div>
         <div class="gc-editor-list" id="gc-fab-manage"></div>
         <div class="gc-field" style="margin-top:10px;">
-          <label for="gc-mini-size" style="display:block;margin-bottom:4px;">胶囊小球大小：<b id="gc-mini-size-value">18</b>px</label>
-          <input id="gc-mini-size" type="range" min="12" max="36" step="1" value="18" style="width:100%;">
+          <label for="gc-mini-size" style="display:block;margin-bottom:4px;">悬浮球大小（与胶囊小球相同）：<b id="gc-mini-size-value">48</b>px</label>
+          <input id="gc-mini-size" type="range" min="32" max="64" step="2" value="48" style="width:100%;">
         </div>
-        <p class="gc-card-note">列出页面上其它扩展的悬浮按钮，勾选＝收进匣子。小球图标沿用原按钮；大小可拖动调整（仅「收拢到悬浮球」模式可见效果）。列表在打开设置页与切换聊天时刷新。</p>
+        <p class="gc-card-note">列出页面上其它扩展的悬浮按钮，勾选＝收进匣子。胶囊小球与匣子悬浮球同为立体圆球、尺寸一致，图标沿用原按钮；点击匣子球向上展开。大小可拖动调整。列表在打开设置页与切换聊天时刷新。</p>
       </section>
 
       <section class="gc-card">

@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS = {
   wandTucked: [],
   qrTucked: [],
   fabTucked: [],
-  fabMiniSize: 18,
+  fabMiniSize: 48,
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
   appearance: { hdAvatar: false, preserveColor: false },
@@ -102,7 +102,11 @@ function normalizeSettings(value) {
       global: Array.isArray(source.automations?.global) ? source.automations.global.map(normalizeAutomation) : [],
       characters: normalizeCharacterMap(source.automations?.characters, normalizeAutomation),
     },
-    fabMiniSize: Math.min(36, Math.max(12, Math.round(Number(source.fabMiniSize) || 18))),
+    fabMiniSize: (() => {
+      const raw = Number(source.fabMiniSize);
+      if (!raw || raw < 32) return DEFAULT_SETTINGS.fabMiniSize; // 旧范围 12–36 的值迁移到新默认 48
+      return Math.min(64, Math.max(32, Math.round(raw)));
+    })(),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
   };
 }
@@ -704,11 +708,12 @@ function renderFabTray() {
   }
   const keys = new Set(settings.fabTucked);
   const records = fabRecords().filter((r) => keys.has(r.key));
-  for (const record of records) {
+  for (const [index, record] of records.entries()) {
     const bubble = createElement("button", "gc-fab-mini");
     bubble.type = "button";
     bubble.title = record.label;
     bubble.setAttribute("aria-label", record.label);
+    bubble.style.animationDelay = `${index * 45}ms`;
     bubble.append(fabIcon(record));
     bubble.addEventListener("click", (event) => {
       event.preventDefault();
@@ -721,7 +726,7 @@ function renderFabTray() {
 }
 
 function applyFabMiniSize() {
-  document.documentElement.style.setProperty("--gc-mini-size", `${settings.fabMiniSize}px`);
+  document.documentElement.style.setProperty("--gc-fab-size", `${settings.fabMiniSize}px`);
   const value = byId("gc-mini-size-value");
   const slider = byId("gc-mini-size");
   if (value) value.textContent = String(settings.fabMiniSize);
@@ -1342,6 +1347,7 @@ function ensureExtensionControls() {
 function closeFabTray() {
   const tray = byId("gc-fab-tray");
   if (tray) tray.hidden = true;
+  byId("gc-fab")?.classList.remove("gc-fab-open");
 }
 
 function applyFabVisibility() {
@@ -1382,6 +1388,7 @@ function bindEvents() {
     if (tray.hidden) {
       renderFabTray();
       tray.hidden = false;
+      fab.classList.add("gc-fab-open");
     } else {
       closeFabTray();
     }
@@ -1389,7 +1396,7 @@ function bindEvents() {
 
   const miniSize = byId("gc-mini-size");
   miniSize?.addEventListener("input", () => {
-    settings.fabMiniSize = Math.min(36, Math.max(12, Number(miniSize.value) || 18));
+    settings.fabMiniSize = Math.min(64, Math.max(32, Number(miniSize.value) || 48));
     applyFabMiniSize();
     saveSettings();
   });

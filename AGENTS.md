@@ -19,12 +19,12 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.8`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.9`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
-- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。万物匣子有自己的常驻右下角悬浮球 `#gc-fab`，点开展开 `#gc-fab-tray`（胶囊小球区）。
+- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。万物匣子有自己的常驻右下角悬浮球 `#gc-fab`，点开展开 `#gc-fab-tray`（胶囊小球区）。悬浮球与胶囊小球是**同尺寸立体圆球**：2px 半透明白描边 + 径向渐变球面 + 顶部玻璃高光（`::before`）+ 内外阴影；球色跟随 `--gc-accent` 与当前皮肤 `SmartThemeBodyColor`。小球从匣子球正上方向上展开（`.gc-fab-mini-in` 淡入，逐个 45ms 错落），展开时匣子球加 `.gc-fab-open` 缩小态。
 - `entries.mode` 是**其它扩展的悬浮按钮**（如性能检测 `#pcFab`、双马尾 `#twintail-floating-fab`）的处理方式三选一：`fab`（收起后从右下角「匣」球展开胶囊小球执行）/ `hidden`（直接隐藏，无入口）/ `qr`（当作 QR 项从发送键左侧卡面匣执行）。它不是魔法棒菜单项或 QR 的入口开关；魔法棒/QR 的收拢由 `entries.wand` / `entries.qr` 独立控制（旧功能保留）。`mode` 非法时归一化为 `fab`；旧字段 `entries.fab` 保留兼容但不再使用。
-- 悬浮按钮通过 `fabRecords()` 检测：`button/[role=button]/a` 中 `position: fixed`、边长 20~90px、排除自身与 `#options`/`#extensionsMenu`。key 为 `id:<id>` 或 `el:<tag>.<class>[<label>]`；勾选结果存 `fabTucked`。已收起的按钮被 `display:none`（`.gc-fab-tucked`），检测时放宽尺寸检查以便能重新显示。小球大小存 `fabMiniSize`（12~36，默认 18）。
+- 悬浮按钮通过 `fabRecords()` 检测：`button/[role=button]/a` 中 `position: fixed`、边长 20~90px、排除自身与 `#options`/`#extensionsMenu`。key 为 `id:<id>` 或 `el:<tag>.<class>[<label>]`；勾选结果存 `fabTucked`。已收起的按钮被 `display:none`（`.gc-fab-tucked`），检测时放宽尺寸检查以便能重新显示。球大小存 `fabMiniSize`（32~64，默认 48；与小球共用 `--gc-fab-size`，两者同尺寸）。旧值 <32（旧范围 12~36）归一化时迁移到 48。
 - 自动指令计数：当前聊天 `chat_metadata.gadgetCasket.automationCounts`，通过 `saveMetadataDebounced()` 保存
 - 角色专属配置键：角色 `avatar` 文件名；监听 `CHARACTER_RENAMED` 迁移
 - 远端仓库：`https://github.com/shiyue7487/Gadget-Casket`（`origin`，当前只有 `dev` 分支；`main` 等用户要求转正时再建）
@@ -69,3 +69,4 @@
 - 万物匣子 Gadget-Casket（2026-12-12）：修复「收起后点了没反应」——扩展项镜像改为派发完整指针序列（pointerdown → click），单发 `click()` 对监听 pointerdown 的扩展无效；同时按用户口径统一命名：`#options` 叫「原生工具栏」，`#extensionsMenu` 叫「魔法棒（扩展工具栏）」。版本 dev.6；酒馆 1.18.0 实测原元素收到完整事件序列，展开/收起/再展开循环正常。
 - 万物匣子 Gadget-Casket（2026-12-13）：新增执行入口三选一「收拢到快捷回复 / 隐藏 / 收拢到悬浮球」（`entries.mode`），恢复万物匣子自己的右下角「匣」悬浮球，与卡面入口共用同一弹层；归一化兼容旧 `entries.qr`/`entries.fab`。可见性控制独立为 `applyFabVisibility()`，在 HTML 注入后立即与 `applyEntrySettings()` 中调用，避免被其它步骤中断。版本 dev.7；本机酒馆 1.18.0 通过页面标题诊断确认 `mode=fab` 且 `hidden=false`（悬浮球逻辑显示正常）；三选一按钮状态同步与切换为静态检查（该自定义主题 + 小视口下 CDP 坐标点击超时，无法稳定实点）。
 - 万物匣子 Gadget-Casket（2026-12-13）：按用户澄清重做——`entries.mode` 三选一改为**其它扩展悬浮按钮**的处理方式（收拢到悬浮球/隐藏/收拢到快捷回复），不再作用于魔法棒菜单项与 QR（旧功能恢复由 `entries.wand`/`entries.qr` 独立控制）。新增 `fabRecords()` 检测 + `fabTucked` 勾选收起 + 右下角「匣」球展开 `#gc-fab-tray` 胶囊小球（18px 可调）、小球克隆原按钮图标并转发完整指针点击；收拢到快捷回复时作为 QR 项从卡面匣执行。版本 dev.8；本机酒馆 1.18.0 通过页面标题诊断实测：检测到 `id:pcFab`/`id:twintail-floating-fab` 两个悬浮球、勾选后均成功 `gc-fab-tucked` 隐藏、tray 生成 2 个小球；`simulatePointerClick` 转发真实点击 `fired=1` 通过。面板交互（勾选/三选一/滑块）为静态检查。
+- 万物匣子 Gadget-Casket（2026-12-13）：悬浮球美化——匣子球与胶囊小球统一为**同尺寸立体圆球**（2px 半透明描边、径向渐变球面、顶部玻璃高光、内外阴影，跟随皮肤主色），小球与球共用 `--gc-fab-size`（`fabMiniSize` 32~64、默认 48，旧值 <32 迁移到 48）；点击匣子球向上展开小球（逐个 45ms 错落淡入），展开时球加 `.gc-fab-open` 缩小态；胶囊小球默认可见（动画用 `backwards` 而非依赖 `forwards` 维持 opacity，避免动画被抑制时小球透明）。版本 dev.9；本机酒馆 1.18.0 截图确认立体圆球外观与点击展开态；小球展开动画与尺寸联动为静态检查（该自定义主题 + 小视口下截图/标题诊断不稳定）。
