@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS = {
   qrTucked: [],
   fabTucked: [],
   fabMiniSize: 48,
+  fabStyle: { autoSize: true, opacity: 34, blur: 16 },
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
   appearance: { hdAvatar: false, preserveColor: false },
@@ -104,9 +105,17 @@ function normalizeSettings(value) {
     },
     fabMiniSize: (() => {
       const raw = Number(source.fabMiniSize);
-      if (!raw || raw < 32) return DEFAULT_SETTINGS.fabMiniSize; // 旧范围 12–36 的值迁移到新默认 48
-      return Math.min(64, Math.max(32, Math.round(raw)));
+      if (!raw || raw < 18) return DEFAULT_SETTINGS.fabMiniSize;
+      return Math.min(64, Math.max(18, Math.round(raw)));
     })(),
+    fabStyle: {
+      autoSize: source.fabStyle?.autoSize !== false,
+      opacity: Math.min(60, Math.max(12, Math.round(Number(source.fabStyle?.opacity) || DEFAULT_SETTINGS.fabStyle.opacity))),
+      blur: (() => {
+        const raw = Number(source.fabStyle?.blur ?? DEFAULT_SETTINGS.fabStyle.blur);
+        return Number.isFinite(raw) ? Math.min(30, Math.max(0, Math.round(raw))) : DEFAULT_SETTINGS.fabStyle.blur;
+      })(),
+    },
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
   };
 }
@@ -174,7 +183,7 @@ function createField(labelText, control, full = false) {
 }
 
 function createInput(field, value, placeholder = "") {
-  const input = createElement("input", "gc-input");
+  const input = createElement("input", "gc-input text_pole");
   input.type = "text";
   input.value = value;
   input.placeholder = placeholder;
@@ -194,7 +203,7 @@ function createCheck(field, text, checked) {
 }
 
 function createDeleteButton(kind, id) {
-  const button = createElement("button", "gc-button danger", "删除");
+  const button = createElement("button", "gc-button menu_button redWarningBG", "删除");
   button.type = "button";
   button.dataset.deleteItem = kind;
   button.dataset.id = id;
@@ -766,11 +775,29 @@ function renderFabTray() {
 }
 
 function applyFabMiniSize() {
-  document.documentElement.style.setProperty("--gc-fab-size", `${settings.fabMiniSize}px`);
-  const value = byId("gc-mini-size-value");
-  const slider = byId("gc-mini-size");
-  if (value) value.textContent = String(settings.fabMiniSize);
-  if (slider && Number(slider.value) !== settings.fabMiniSize) slider.value = String(settings.fabMiniSize);
+  const root = document.documentElement;
+  const size = settings.fabStyle.autoSize ? "clamp(18px, 3.6vw, 52px)" : `${settings.fabMiniSize}px`;
+  root.style.setProperty("--gc-fab-size", size);
+  root.style.setProperty("--gc-fab-opacity", (settings.fabStyle.opacity / 100).toFixed(2));
+  root.style.setProperty("--gc-fab-mini-opacity", (settings.fabStyle.opacity * .62 / 100).toFixed(2));
+  root.style.setProperty("--gc-fab-blur", `${settings.fabStyle.blur}px`);
+
+  const sizeValue = byId("gc-mini-size-value");
+  const sizeSlider = byId("gc-mini-size");
+  if (sizeValue) sizeValue.textContent = String(settings.fabMiniSize);
+  if (sizeSlider) {
+    if (Number(sizeSlider.value) !== settings.fabMiniSize) sizeSlider.value = String(settings.fabMiniSize);
+    sizeSlider.disabled = settings.fabStyle.autoSize;
+    sizeSlider.title = settings.fabStyle.autoSize ? "自动尺寸已开启；关闭后才能手动调整" : "拖动调整球体大小";
+  }
+  const opacityValue = byId("gc-glass-opacity-value");
+  const opacitySlider = byId("gc-glass-opacity");
+  if (opacityValue) opacityValue.textContent = String(settings.fabStyle.opacity);
+  if (opacitySlider && Number(opacitySlider.value) !== settings.fabStyle.opacity) opacitySlider.value = String(settings.fabStyle.opacity);
+  const blurValue = byId("gc-glass-blur-value");
+  const blurSlider = byId("gc-glass-blur");
+  if (blurValue) blurValue.textContent = String(settings.fabStyle.blur);
+  if (blurSlider && Number(blurSlider.value) !== settings.fabStyle.blur) blurSlider.value = String(settings.fabStyle.blur);
 }
 
 // ---------- 自定义快捷输入执行 ----------
@@ -1033,6 +1060,7 @@ function syncSettingsControls() {
   document.querySelectorAll("[data-gc-entry]").forEach((button) => {
     button.classList.toggle("active", button.dataset.gcEntry === settings.entries.mode);
   });
+  applyFabMiniSize();
 }
 
 function renderQuickList() {
@@ -1046,7 +1074,7 @@ function renderQuickList() {
 
   const items = getCollection("quickReplies", quickScope) || [];
   if (!items.length) {
-    host.append(createElement("div", "gc-empty", quickScope === "character" && !currentAvatar() ? "请先打开单角色聊天。" : "还没有项目，点击右上方「新增快捷输入」。"));
+    host.append(createElement("div", "gc-empty", quickScope === "character" && !currentAvatar() ? "请先打开单角色聊天。" : "还没有项目，点击右上方「新增」。"));
     return;
   }
 
@@ -1061,12 +1089,12 @@ function renderQuickList() {
     top.append(label, createCheck("showOnBar", "固定", item.showOnBar), createCheck("enabled", "启用", item.enabled));
 
     const fields = createElement("div", "gc-editor-fields");
-    const content = createElement("textarea", "gc-textarea");
+    const content = createElement("textarea", "gc-textarea text_pole");
     content.value = item.content;
     content.dataset.field = "content";
     content.placeholder = "输入文本，或以 / 开头的指令";
     content.spellcheck = false;
-    const action = createElement("select", "gc-select");
+    const action = createElement("select", "gc-select text_pole");
     action.dataset.field = "action";
     for (const [value, text] of Object.entries(ACTIONS)) {
       const option = createElement("option", "", text);
@@ -1113,14 +1141,14 @@ function renderAutomationList() {
 
     const fields = createElement("div", "gc-editor-fields automation");
     const every = document.createElement("input");
-    every.className = "gc-input";
+    every.className = "gc-input text_pole";
     every.type = "number";
     every.min = "1";
     every.step = "1";
     every.value = String(item.every);
     every.dataset.field = "every";
     const command = createInput("command", item.command, "/gc-hide last:1");
-    const countMode = createElement("select", "gc-select");
+    const countMode = createElement("select", "gc-select text_pole");
     countMode.dataset.field = "countMode";
     [["ai", "仅 AI 新楼层"], ["all", "用户 + AI 新楼层"]].forEach(([value, text]) => {
       const option = createElement("option", "", text);
@@ -1374,7 +1402,10 @@ function ensureExtensionControls() {
   const section = createElement("div", "inline-drawer");
   section.id = "gc-extension-controls";
   const head = createElement("div", "inline-drawer-toggle inline-drawer-header");
-  head.append(createElement("b", "", "万物匣子 · 测试版"));
+  head.append(
+    createElement("b", "", "万物匣子 · 测试版"),
+    createElement("div", "inline-drawer-icon fa-solid fa-circle-chevron-down down"),
+  );
   const content = createElement("div", "inline-drawer-content");
   content.style.display = "block";
   content.append(panel);
@@ -1388,6 +1419,8 @@ function closeFabTray() {
   const tray = byId("gc-fab-tray");
   if (tray) tray.hidden = true;
   byId("gc-fab")?.classList.remove("gc-fab-open");
+  byId("gc-fab-capsule")?.classList.remove("gc-capsule-open");
+  byId("gc-fab")?.setAttribute("aria-expanded", "false");
 }
 
 function applyFabVisibility() {
@@ -1438,6 +1471,8 @@ function bindEvents() {
       renderFabTray();
       tray.hidden = false;
       fab.classList.add("gc-fab-open");
+      byId("gc-fab-capsule")?.classList.add("gc-capsule-open");
+      fab.setAttribute("aria-expanded", "true");
     } else {
       closeFabTray();
     }
@@ -1445,7 +1480,19 @@ function bindEvents() {
 
   const miniSize = byId("gc-mini-size");
   miniSize?.addEventListener("input", () => {
-    settings.fabMiniSize = Math.min(64, Math.max(32, Number(miniSize.value) || 48));
+    settings.fabMiniSize = Math.min(64, Math.max(18, Number(miniSize.value) || 48));
+    applyFabMiniSize();
+    saveSettings();
+  });
+  const glassOpacity = byId("gc-glass-opacity");
+  glassOpacity?.addEventListener("input", () => {
+    settings.fabStyle.opacity = Math.min(60, Math.max(12, Number(glassOpacity.value) || 34));
+    applyFabMiniSize();
+    saveSettings();
+  });
+  const glassBlur = byId("gc-glass-blur");
+  glassBlur?.addEventListener("input", () => {
+    settings.fabStyle.blur = Math.min(30, Math.max(0, Number(glassBlur.value) || 0));
     applyFabMiniSize();
     saveSettings();
   });
