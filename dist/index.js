@@ -752,6 +752,8 @@ function renderFabTray() {
     bubble.type = "button";
     bubble.title = record.label;
     bubble.setAttribute("aria-label", record.label);
+    // 有图片图标的按图片处理：背景透明、图片裁成圆；否则用半透明球透出 SVG/文字。
+    if (record.element.querySelector("img")) bubble.classList.add("has-image");
     bubble.append(fabIcon(record));
     bubble.addEventListener("click", (event) => {
       event.preventDefault();

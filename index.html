@@ -57,7 +57,7 @@
   .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
   .gc-casket-button img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 
-  /* 万物匣子悬浮胶囊：不套用酒馆皮肤，固定半磨砂透明药丸 + 深色圆形按钮。 */
+  /* 万物匣子悬浮胶囊：透明药丸 + 一条深色细边，不套用酒馆皮肤。 */
   #gc-fab-capsule {
     position: fixed;
     right: 18px;
@@ -68,17 +68,18 @@
     align-items: center;
     gap: 7px;
     padding: 6px;
-    border: 1px solid rgb(255 255 255 / 38%);
+    border: 1px solid rgb(0 0 0 / 22%);
     border-radius: 999px;
-    background: rgb(122 122 130 / 24%);
+    background: rgb(122 122 130 / 10%);
     /* 酒馆关掉模糊时会用 body.no-blur * 全局 unset，这里只对本胶囊强制恢复磨砂。 */
     -webkit-backdrop-filter: blur(14px) saturate(120%) !important;
     backdrop-filter: blur(14px) saturate(120%) !important;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 8px 22px rgb(0 0 0 / 18%);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
     /* 提升到独立合成层，避免展开时重绘整页导致点击延迟。 */
     will-change: transform, opacity;
     contain: layout style;
   }
+  /* 不规则图标（文字 / SVG）：球更透明，只透出里面的图标。 */
   #gc-fab, .gc-fab-mini {
     position: relative;
     display: grid;
@@ -86,17 +87,26 @@
     height: var(--gc-fab-size);
     place-items: center;
     padding: 0;
-    border: 2px solid rgb(255 255 255 / 45%);
+    border: 1px solid rgb(255 255 255 / 35%);
     border-radius: 50%;
     color: #fff;
-    background: rgb(52 52 58 / 78%);
+    background: rgb(52 52 58 / 38%);
     font-weight: 700;
     line-height: 1;
     text-shadow: 0 1px 3px rgb(0 0 0 / 45%);
     cursor: pointer;
   }
-  #gc-fab:hover, .gc-fab-mini:hover { transform: scale(1.05); background: rgb(40 40 46 / 88%); }
+  #gc-fab:hover, .gc-fab-mini:hover { transform: scale(1.05); background: rgb(52 52 58 / 55%); }
   #gc-fab.gc-fab-open { transform: scale(.92); }
+  /* 图片图标（卡面 / logo）：背景透明，图片裁剪成圆形填满整个球。 */
+  .gc-fab-mini.has-image { background: transparent; }
+  .gc-fab-mini.has-image:hover { background: rgb(255 255 255 / 12%); }
+  .gc-fab-mini.has-image img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
 
   /* 胶囊内部：收拢的悬浮按钮在匣子球上方竖排，超出高度时内部滚动。 */
   #gc-fab-tray {
