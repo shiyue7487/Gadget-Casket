@@ -235,16 +235,20 @@ function ensureSendBar() {
     right.insertAdjacentElement("beforebegin", bar);
   }
   const slot = byId("gc-pin-slot");
-  slot.replaceChildren();
   const pinned = pinnedCustomEntries();
-  for (const entry of pinned) {
-    const pin = createElement("button", "gc-pin-button", entry.label);
-    pin.type = "button";
-    pin.title = `${entry.label} · ${ACTIONS[entry.action]}`;
-    pin.addEventListener("click", () => {
-      executeCustomQuick(entry).catch((error) => reportError(error, "快捷输入执行失败"));
-    });
-    slot.append(pin);
+  const pinSignature = pinned.map((e) => `${e.id}:${e.label}:${e.action}`).join("|");
+  if (slot.dataset.signature !== pinSignature) {
+    slot.replaceChildren();
+    for (const entry of pinned) {
+      const pin = createElement("button", "gc-pin-button", entry.label);
+      pin.type = "button";
+      pin.title = `${entry.label} · ${ACTIONS[entry.action]}`;
+      pin.addEventListener("click", () => {
+        executeCustomQuick(entry).catch((error) => reportError(error, "快捷输入执行失败"));
+      });
+      slot.append(pin);
+    }
+    slot.dataset.signature = pinSignature;
   }
   bar.hidden = !pinned.length;
 
@@ -620,14 +624,22 @@ function qrRecords() {
 }
 
 function applyQrTuck() {
-  document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
-  if (!settings.entries.qr) return;
+  if (!settings.entries.qr) {
+    document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
+    return;
+  }
   const keys = new Set(settings.qrTucked);
+  const desired = new Set();
   for (const record of qrRecords()) {
     if (keys.has(record.key) && record.qr.dom?.isConnected) {
       record.qr.dom.classList.add("gc-qr-tucked");
+      desired.add(record.qr.dom);
     }
   }
+  // 只清理不该收起的按钮，避免每次都先全删再加导致 MutationObserver 反馈循环。
+  document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => {
+    if (!desired.has(button)) button.classList.remove("gc-qr-tucked");
+  });
 }
 
 // ---------- 第三方悬浮按钮收纳 ----------
@@ -687,11 +699,19 @@ function markFabDirty() {
 
 function applyFabTuck() {
   const keys = new Set(settings.fabTucked);
-  // 先恢复所有曾经被本扩展隐藏的按钮，再按当前勾选隐藏，避免切换模式后残留。
-  document.querySelectorAll(".gc-fab-tucked").forEach((el) => el.classList.remove("gc-fab-tucked"));
+  const desired = new Set();
   for (const record of fabRecords()) {
-    if (keys.has(record.key)) record.element.classList.add("gc-fab-tucked");
+    if (keys.has(record.key)) {
+      record.element.classList.add("gc-fab-tucked");
+      desired.add(record.element);
+    } else {
+      record.element.classList.remove("gc-fab-tucked");
+    }
   }
+  // 只清理不该收起的元素，避免「先全删再加」每次都改动 DOM 触发 MutationObserver 死循环。
+  document.querySelectorAll(".gc-fab-tucked").forEach((el) => {
+    if (!desired.has(el)) el.classList.remove("gc-fab-tucked");
+  });
 }
 
 function fabIcon(record) {
@@ -725,7 +745,8 @@ function renderFabTray() {
     return;
   }
   const keys = new Set(settings.fabTucked);
-  const records = fabRecords(true).filter((r) => keys.has(r.key));
+  // 打开胶囊时直接用缓存渲染，避免全量扫描造成点击延迟；缓存由设置面板操作和防抖重扫保持新鲜。
+  const records = fabRecords().filter((r) => keys.has(r.key));
   for (const record of records) {
     const bubble = createElement("button", "gc-fab-mini");
     bubble.type = "button";
