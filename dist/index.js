@@ -27,6 +27,8 @@ const DEFAULT_SETTINGS = {
   entries: { wand: true, qr: true, fab: true, mode: "fab" },
   wandTucked: [],
   qrTucked: [],
+  fabTucked: [],
+  fabMiniSize: 18,
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
   appearance: { hdAvatar: false, preserveColor: false },
@@ -91,6 +93,7 @@ function normalizeSettings(value) {
       ? source.wandTucked.filter((item) => item && typeof item.key === "string").map((item) => ({ key: String(item.key), label: String(item.label || "") }))
       : [],
     qrTucked: Array.isArray(source.qrTucked) ? source.qrTucked.filter((key) => typeof key === "string").map(String) : [],
+    fabTucked: Array.isArray(source.fabTucked) ? source.fabTucked.filter((key) => typeof key === "string").map(String) : [],
     quickReplies: {
       global: Array.isArray(source.quickReplies?.global) ? source.quickReplies.global.map(normalizeQuick) : [],
       characters: normalizeCharacterMap(source.quickReplies?.characters, normalizeQuick),
@@ -99,6 +102,7 @@ function normalizeSettings(value) {
       global: Array.isArray(source.automations?.global) ? source.automations.global.map(normalizeAutomation) : [],
       characters: normalizeCharacterMap(source.automations?.characters, normalizeAutomation),
     },
+    fabMiniSize: Math.min(36, Math.max(12, Math.round(Number(source.fabMiniSize) || 18))),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
   };
 }
@@ -271,7 +275,8 @@ function ensureSendBar() {
   };
   casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
   casket.setAttribute("aria-label", casket.title);
-  casket.hidden = settings.entries.mode !== "qr";
+  // 卡面匣在「快捷回复匣子」开启、或悬浮按钮选择「收拢到快捷回复」时显示。
+  casket.hidden = !settings.entries.qr && settings.entries.mode !== "qr";
 }
 
 // ---------- 匣子弹层 ----------
@@ -329,6 +334,7 @@ function addPopSection(title, buttons) {
 }
 
 function qrTuckedRecords() {
+  if (!settings.entries.qr) return [];
   const keys = new Set(settings.qrTucked);
   return qrRecords().filter((record) => keys.has(record.key));
 }
@@ -349,14 +355,28 @@ function renderPopover() {
     () => executeCustomQuick(entry),
   )));
 
-  addPopSection("收进匣子的快捷回复", qrTuckedRecords().map((record) => createPopButton(
-    record.qr.label || `QR ${record.qr.id}`,
-    `${record.setName} · QR`,
-    async () => {
-      closePopover();
-      await record.qr.execute({}, false, false);
-    },
-  )));
+  if (settings.entries.qr) {
+    addPopSection("收进匣子的快捷回复", qrTuckedRecords().map((record) => createPopButton(
+      record.qr.label || `QR ${record.qr.id}`,
+      `${record.setName} · QR`,
+      async () => {
+        closePopover();
+        await record.qr.execute({}, false, false);
+      },
+    )));
+
+  }
+
+  if (settings.entries.mode === "qr") {
+    addPopSection("收进匣子的悬浮按钮", fabRecords().filter((r) => settings.fabTucked.includes(r.key)).map((record) => createPopButton(
+      record.label,
+      "悬浮按钮",
+      () => {
+        closePopover();
+        simulatePointerClick(record.element);
+      },
+    )));
+  }
 
   if (settings.entries.wand) {
     addPopSection("收进匣子的菜单", wandItems()
@@ -597,12 +617,115 @@ function qrRecords() {
 
 function applyQrTuck() {
   document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
+  if (!settings.entries.qr) return;
   const keys = new Set(settings.qrTucked);
   for (const record of qrRecords()) {
     if (keys.has(record.key) && record.qr.dom?.isConnected) {
       record.qr.dom.classList.add("gc-qr-tucked");
     }
   }
+}
+
+// ---------- 第三方悬浮按钮收纳 ----------
+
+const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray"]);
+const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-popover, #gc-panel, #options, #extensionsMenu";
+
+function fabKey(element) {
+  if (element.id) return `id:${element.id}`;
+  const cls = typeof element.className === "string" ? element.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join(".") : "";
+  const label = (element.title || element.getAttribute("aria-label") || element.textContent || "").trim().slice(0, 18);
+  return `el:${element.tagName.toLowerCase()}${cls ? "." + cls : ""}[${label}]`;
+}
+
+// 检测页面上其它扩展的 fixed 悬浮按钮：体积较小、固定定位、排除自身与酒馆原生菜单。
+function fabRecords() {
+  const out = [];
+  const seen = new Set();
+  document.querySelectorAll("button, [role=button], a").forEach((el) => {
+    if (el.closest(FAB_IGNORE_SELECTORS)) return;
+    const isTucked = el.classList.contains("gc-fab-tucked");
+    const cs = getComputedStyle(el);
+    if (isTucked) {
+      // 已收起的按钮被 display:none，rect 为 0；用内联标记识别，仍需固定定位。
+      if (cs.position !== "fixed") return;
+    } else {
+      if (cs.position !== "fixed") return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 90 || rect.height > 90 || rect.width < 20 || rect.height < 20) return;
+    }
+    const key = fabKey(el);
+    if (seen.has(key)) return;
+    seen.add(key);
+    const label = (el.title || el.getAttribute("aria-label") || el.textContent || "").trim() || key;
+    out.push({ key, label, element: el });
+  });
+  return out;
+}
+
+function applyFabTuck() {
+  const keys = new Set(settings.fabTucked);
+  // 先恢复所有曾经被本扩展隐藏的按钮，再按当前勾选隐藏，避免切换模式后残留。
+  document.querySelectorAll(".gc-fab-tucked").forEach((el) => el.classList.remove("gc-fab-tucked"));
+  for (const record of fabRecords()) {
+    if (keys.has(record.key)) record.element.classList.add("gc-fab-tucked");
+  }
+}
+
+function fabIcon(record) {
+  const el = record.element;
+  const img = el.querySelector("img");
+  if (img) {
+    const node = document.createElement("img");
+    node.src = img.src;
+    node.alt = "";
+    return node;
+  }
+  const svg = el.querySelector("svg");
+  if (svg) {
+    const node = svg.cloneNode(true);
+    node.removeAttribute("id");
+    return node;
+  }
+  const text = (el.textContent || "").trim();
+  if (text) return createElement("span", "gc-fab-mini-glyph", text.slice(0, 1));
+  return createElement("span", "gc-fab-mini-glyph", "•");
+}
+
+function renderFabTray() {
+  const tray = byId("gc-fab-tray");
+  if (!tray) return;
+  tray.replaceChildren();
+  const mode = settings.entries.mode;
+  if (mode !== "fab") {
+    const tip = mode === "qr" ? "悬浮按钮收在快捷回复里，请从发送键左侧的「匣」打开。" : "悬浮按钮已设为隐藏。到扩展设置可切换处理方式。";
+    tray.append(createElement("div", "gc-empty", tip));
+    return;
+  }
+  const keys = new Set(settings.fabTucked);
+  const records = fabRecords().filter((r) => keys.has(r.key));
+  for (const record of records) {
+    const bubble = createElement("button", "gc-fab-mini");
+    bubble.type = "button";
+    bubble.title = record.label;
+    bubble.setAttribute("aria-label", record.label);
+    bubble.append(fabIcon(record));
+    bubble.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      simulatePointerClick(record.element);
+    });
+    tray.append(bubble);
+  }
+  if (!records.length) tray.append(createElement("div", "gc-empty", "还没有收起悬浮按钮。到扩展设置勾选要收起的项目。"));
+}
+
+function applyFabMiniSize() {
+  document.documentElement.style.setProperty("--gc-mini-size", `${settings.fabMiniSize}px`);
+  const value = byId("gc-mini-size-value");
+  const slider = byId("gc-mini-size");
+  if (value) value.textContent = String(settings.fabMiniSize);
+  if (slider && Number(slider.value) !== settings.fabMiniSize) slider.value = String(settings.fabMiniSize);
 }
 
 // ---------- 自定义快捷输入执行 ----------
@@ -1025,8 +1148,30 @@ function renderQrManage() {
   }
 }
 
+function renderFabManage() {
+  const host = byId("gc-fab-manage");
+  if (!host) return;
+  host.replaceChildren();
+  const records = fabRecords();
+  if (!records.length) {
+    host.append(createElement("div", "gc-empty", "未检测到其它扩展的悬浮按钮。"));
+    return;
+  }
+  const keys = new Set(settings.fabTucked);
+  for (const record of records) {
+    const label = createElement("label", "gc-check");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = keys.has(record.key);
+    input.dataset.fabTuck = record.key;
+    label.append(input, createElement("span", "", record.label));
+    host.append(label);
+  }
+}
+
 function refreshManager() {
   syncSettingsControls();
+  renderFabManage();
   renderQuickList();
   renderAutomationList();
   renderWandManage();
@@ -1094,6 +1239,16 @@ function handleTuckChange(target) {
     setStatus(target.checked ? "已收进快捷回复匣子。" : "已放回快捷栏。");
     return true;
   }
+  if ("fabTuck" in target.dataset) {
+    const key = target.dataset.fabTuck;
+    if (target.checked && !settings.fabTucked.includes(key)) settings.fabTucked.push(key);
+    if (!target.checked) settings.fabTucked = settings.fabTucked.filter((item) => item !== key);
+    saveSettings();
+    applyFabTuck();
+    renderFabTray();
+    setStatus(target.checked ? "已收起悬浮按钮。" : "已放回原处。");
+    return true;
+  }
   return false;
 }
 
@@ -1111,7 +1266,7 @@ async function handlePanelClick(event) {
       applyEntrySettings();
       syncSettingsControls();
     }
-    setStatus(mode === "fab" ? "入口已切换到右下角悬浮球。" : mode === "qr" ? "入口已切换到发送键左侧。" : "匣子入口已隐藏。");
+    setStatus(mode === "fab" ? "悬浮按钮收拢到右下角「匣」球。" : mode === "qr" ? "悬浮按钮收拢到快捷回复。" : "悬浮按钮已隐藏。");
     return;
   }
   if (button.dataset.gcQuickScope) {
@@ -1184,21 +1339,27 @@ function ensureExtensionControls() {
 
 // ---------- 应用入口设置 ----------
 
+function closeFabTray() {
+  const tray = byId("gc-fab-tray");
+  if (tray) tray.hidden = true;
+}
+
 function applyFabVisibility() {
   const fab = byId("gc-fab");
-  if (fab) fab.hidden = settings?.entries?.mode !== "fab";
+  if (fab) fab.hidden = false;
+  if (settings?.entries?.mode !== "fab") closeFabTray();
 }
 
 function applyEntrySettings() {
   applyFabVisibility();
+  applyFabMiniSize();
+  applyFabTuck();
   ensureSendBar();
   ensureWandBlocks();
   watchWandMenus();
   applyWandTuck();
   applyQrTuck();
-  const mode = settings.entries.mode;
-  if (mode !== "qr" && popAnchor === byId("gc-qr-casket")) closePopover();
-  if (mode !== "fab" && popAnchor === byId("gc-fab")) closePopover();
+  if (settings.entries.mode === "fab") renderFabTray();
 }
 
 // ---------- 事件绑定 ----------
@@ -1216,7 +1377,21 @@ function bindEvents() {
   const fab = byId("gc-fab");
   fab?.addEventListener("click", (event) => {
     event.stopPropagation();
-    togglePopover(fab);
+    const tray = byId("gc-fab-tray");
+    if (!tray) return;
+    if (tray.hidden) {
+      renderFabTray();
+      tray.hidden = false;
+    } else {
+      closeFabTray();
+    }
+  });
+
+  const miniSize = byId("gc-mini-size");
+  miniSize?.addEventListener("input", () => {
+    settings.fabMiniSize = Math.min(36, Math.max(12, Number(miniSize.value) || 18));
+    applyFabMiniSize();
+    saveSettings();
   });
 
   document.addEventListener("click", (event) => {
@@ -1224,9 +1399,15 @@ function bindEvents() {
     if (popover.hidden || popover.contains(event.target) || popAnchor?.contains(event.target)) return;
     closePopover();
   });
+  document.addEventListener("click", (event) => {
+    const tray = byId("gc-fab-tray");
+    if (!tray || tray.hidden || tray.contains(event.target) || byId("gc-fab")?.contains(event.target)) return;
+    closeFabTray();
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (!byId("gc-popover").hidden) closePopover();
+    closeFabTray();
   });
   window.addEventListener("resize", positionPopover);
   window.addEventListener("scroll", positionPopover, true);
@@ -1257,6 +1438,7 @@ function scheduleSync() {
     ensureWandBlocks();
     applyWandTuck();
     applyQrTuck();
+    applyFabTuck();
     ensureExtensionControls();
   });
 }
@@ -1292,6 +1474,9 @@ async function initialize() {
     startObservers();
     setTimeout(scheduleImageScan, 1000);
     setTimeout(scheduleImageScan, 3000);
+    // 部分扩展的悬浮按钮延迟注入，延后重扫以应用收起并刷新管理列表。
+    setTimeout(() => { applyFabTuck(); renderFabTray(); refreshManager(); }, 1500);
+    setTimeout(() => { applyFabTuck(); renderFabTray(); refreshManager(); }, 4000);
     console.info(`[${DISPLAY_NAME}] Gadget-Casket 已加载。`);
   } catch (error) {
     initialized = false;
