@@ -372,7 +372,7 @@ function renderPopover() {
   }
 
   if (settings.entries.mode === "qr") {
-    addPopSection("收进匣子的悬浮按钮", fabRecords().filter((r) => settings.fabTucked.includes(r.key)).map((record) => createPopButton(
+    addPopSection("收进匣子的悬浮按钮", fabRecords(true).filter((r) => settings.fabTucked.includes(r.key)).map((record) => createPopButton(
       record.label,
       "悬浮按钮",
       () => {
@@ -634,6 +634,9 @@ function applyQrTuck() {
 
 const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray", "gc-fab-capsule"]);
 const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-fab-capsule, #gc-popover, #gc-panel, #options, #extensionsMenu";
+// 悬浮按钮列表做缓存：DOM 持续变化（消息流、动画）时不再每帧全量扫描。
+let fabCache = [];
+let fabDebounce = 0;
 
 function fabKey(element) {
   if (element.id) return `id:${element.id}`;
@@ -643,7 +646,9 @@ function fabKey(element) {
 }
 
 // 检测页面上其它扩展的 fixed 悬浮按钮：体积较小、固定定位、排除自身与酒馆原生菜单。
-function fabRecords() {
+// force=true 时强制重扫（用户打开胶囊/设置面板等需要最新状态的场景）。
+function fabRecords(force = false) {
+  if (!force && fabCache.length) return fabCache;
   const out = [];
   const seen = new Set();
   document.querySelectorAll("button, [role=button], a").forEach((el) => {
@@ -664,7 +669,20 @@ function fabRecords() {
     const label = (el.title || el.getAttribute("aria-label") || el.textContent || "").trim() || key;
     out.push({ key, label, element: el });
   });
+  fabCache = out;
   return out;
+}
+
+// DOM 变化时只标记脏、延迟重扫；持续变化期间不会反复触发全量 getComputedStyle 扫描。
+function markFabDirty() {
+  if (fabDebounce) return;
+  fabDebounce = setTimeout(() => {
+    fabDebounce = 0;
+    fabCache = [];
+    applyFabTuck();
+    const tray = byId("gc-fab-tray");
+    if (tray && !tray.hidden) renderFabTray();
+  }, 300);
 }
 
 function applyFabTuck() {
@@ -707,7 +725,7 @@ function renderFabTray() {
     return;
   }
   const keys = new Set(settings.fabTucked);
-  const records = fabRecords().filter((r) => keys.has(r.key));
+  const records = fabRecords(true).filter((r) => keys.has(r.key));
   for (const record of records) {
     const bubble = createElement("button", "gc-fab-mini");
     bubble.type = "button";
@@ -1156,7 +1174,7 @@ function renderFabManage() {
   const host = byId("gc-fab-manage");
   if (!host) return;
   host.replaceChildren();
-  const records = fabRecords();
+  const records = fabRecords(true);
   if (!records.length) {
     host.append(createElement("div", "gc-empty", "未检测到其它扩展的悬浮按钮。"));
     return;
@@ -1459,7 +1477,10 @@ function scheduleSync() {
 }
 
 function startObservers() {
-  const domObserver = new MutationObserver(scheduleSync);
+  const domObserver = new MutationObserver(() => {
+    scheduleSync();
+    markFabDirty();
+  });
   domObserver.observe(document.body, { childList: true, subtree: true });
 
   const imageObserver = new MutationObserver(scheduleImageScan);
