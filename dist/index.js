@@ -632,8 +632,8 @@ function applyQrTuck() {
 
 // ---------- 第三方悬浮按钮收纳 ----------
 
-const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray"]);
-const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-popover, #gc-panel, #options, #extensionsMenu";
+const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray", "gc-fab-capsule"]);
+const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-fab-capsule, #gc-popover, #gc-panel, #options, #extensionsMenu";
 
 function fabKey(element) {
   if (element.id) return `id:${element.id}`;
@@ -1352,7 +1352,9 @@ function closeFabTray() {
 
 function applyFabVisibility() {
   const fab = byId("gc-fab");
+  const capsule = byId("gc-fab-capsule");
   if (fab) fab.hidden = false;
+  if (capsule) capsule.hidden = false;
   if (settings?.entries?.mode !== "fab") closeFabTray();
 }
 
@@ -1385,6 +1387,13 @@ function bindEvents() {
     event.stopPropagation();
     const tray = byId("gc-fab-tray");
     if (!tray) return;
+    // 没有可展开的小球时，直接打开匣子弹层，避免在胶囊里显示一段空提示。
+    const hasMini = settings.entries.mode === "fab" && settings.fabTucked.length > 0;
+    if (!hasMini) {
+      closeFabTray();
+      togglePopover(fab);
+      return;
+    }
     if (tray.hidden) {
       renderFabTray();
       tray.hidden = false;
