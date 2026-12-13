@@ -12,14 +12,14 @@
     --gc-danger: #dc8383;
   }
 
-  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar * { box-sizing: border-box; }
-  #gc-panel, #gc-sendbar {
+  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab { box-sizing: border-box; }
+  #gc-panel, #gc-sendbar, #gc-fab {
     color: var(--gc-text);
     font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   }
-  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-qr-casket[hidden] { display: none !important; }
+  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-qr-casket[hidden], #gc-fab[hidden] { display: none !important; }
   #gc-panel button, #gc-panel input, #gc-panel textarea, #gc-panel select,
-  #gc-popover button, #gc-sendbar button { font: inherit; }
+  #gc-popover button, #gc-sendbar button, #gc-fab { font: inherit; }
 
   .gc-color-compensation { filter: invert(1) hue-rotate(180deg) !important; }
 
@@ -55,6 +55,28 @@
   #gc-qr-casket::before { content: ""; position: absolute; left: -5px; top: 15%; bottom: 15%; width: 1px; background: var(--gc-line); }
   .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
   .gc-casket-button img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+
+  /* 万物匣子自己的悬浮球：右下角独立入口，视觉跟随当前皮肤。 */
+  #gc-fab {
+    position: fixed;
+    right: 18px;
+    bottom: 150px;
+    z-index: 9985;
+    display: grid;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    border: 1px solid var(--gc-accent);
+    border-radius: 50%;
+    color: var(--gc-accent);
+    background: var(--gc-panel);
+    box-shadow: 0 8px 26px rgb(0 0 0 / 32%);
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .15s ease, background .15s ease;
+  }
+  #gc-fab:hover { background: var(--gc-accent-bg); transform: translateY(-2px); }
 
   /* 收起的 QR 原按钮隐藏，从匣子弹层执行。 */
   .qr--button.gc-qr-tucked { display: none !important; }
@@ -144,6 +166,9 @@
   .gc-scope { display: inline-flex; gap: 4px; margin-bottom: 10px; padding: 3px; border-radius: 10px; background: var(--gc-soft); }
   .gc-scope button { min-height: 28px; padding: 4px 12px; border: 0; border-radius: 8px; color: var(--gc-muted); background: transparent; font-size: 10px; cursor: pointer; }
   .gc-scope button.active { color: var(--gc-accent); background: var(--gc-panel); }
+  .gc-entry-label { display: block; margin: 0 0 6px 2px; font-size: 11px; }
+  .gc-entry-group { flex-wrap: wrap; }
+  .gc-entry-group button { padding: 4px 10px; }
   .gc-scope-note { margin: 0 0 10px; color: var(--gc-muted); font-size: 10px; }
   .gc-editor-list { display: grid; gap: 8px; }
   .gc-editor-item { padding: 11px; border: 1px solid var(--gc-line); border-radius: 12px; background: var(--gc-soft); }
@@ -183,6 +208,8 @@
   }
 </style>
 
+<button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子">匣</button>
+
 <section id="gc-popover" class="popup vertical_scrolling_dialogue_popup left_aligned_dialogue_popup" hidden aria-label="万物匣子">
   <div class="gc-pop-head">
     <div><strong>匣子</strong><span>收起的入口与自定义快捷输入</span></div>
@@ -202,10 +229,14 @@
 
       <section class="gc-card">
         <div class="gc-card-head"><h2>入口</h2></div>
-        <div class="gc-settings-grid">
-          <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>菜单匣子<small>在原生工具栏与魔法棒顶部加入「更多按钮」，收纳不用的菜单项。</small></span></label>
-          <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>快捷回复匣子<small>在发送键左侧加入卡面按钮，收纳不用的 QR 按钮。</small></span></label>
+        <span class="gc-entry-label">收起的快捷回复从哪里打开</span>
+        <div class="gc-scope gc-entry-group" aria-label="收纳入口">
+          <button type="button" data-gc-entry="qr">收拢到快捷回复</button>
+          <button type="button" data-gc-entry="hidden">隐藏</button>
+          <button type="button" data-gc-entry="fab">收拢到悬浮球</button>
         </div>
+        <p class="gc-card-note">「收拢到悬浮球」在页面右下角显示万物匣子自己的「匣」按钮；「隐藏」不显示匣子入口，可在下方管理面板把项目放回原位。菜单项目的「更多按钮」不受此项影响。</p>
+        <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>菜单匣子<small>在原生工具栏与魔法棒顶部加入「更多按钮」，收纳不用的菜单项。</small></span></label>
       </section>
 
       <section class="gc-card">

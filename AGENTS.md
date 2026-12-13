@@ -19,10 +19,10 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.6`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.7`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
-- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；不使用模态悬浮窗、桌面悬浮球或魔法棒作为设置入口。`entries.fab` 已废弃（旧配置保留兼容但界面不再显示）。
+- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。收起项目的执行入口由三选一 `entries.mode` 决定：`qr`（发送键左侧卡面「匣」）/ `hidden`（不显示入口）/ `fab`（万物匣子自己的右下角悬浮球 `#gc-fab`，复用同一个 `#gc-popover` 弹层）。旧字段 `entries.qr`/`entries.fab` 保留兼容但不再作为界面开关；`mode` 非法或非三值之一时归一化为 `fab`。
 - 自动指令计数：当前聊天 `chat_metadata.gadgetCasket.automationCounts`，通过 `saveMetadataDebounced()` 保存
 - 角色专属配置键：角色 `avatar` 文件名；监听 `CHARACTER_RENAMED` 迁移
 - 远端仓库：`https://github.com/shiyue7487/Gadget-Casket`（`origin`，当前只有 `dev` 分支；`main` 等用户要求转正时再建）
@@ -64,3 +64,4 @@
 - 万物匣子 Gadget-Casket（2026-12-12）：按用户反馈改为「设置面板内嵌扩展页」——`#gc-panel` 放进标准 `inline-drawer`（`#gc-extension-controls`），删除桌面悬浮球与魔法棒设置入口；魔法棒「更多按钮」块和发送键卡面「匣」入口各加一条分隔线；修复高清头像点击原图打不开（`file=` 参数）。版本 dev.4；扩展设置页内嵌已在酒馆 1.18.0 截图确认，高清头像点击为源码对照修复（该环境未连 API，未做真实点击实测）。
 - 万物匣子 Gadget-Casket（2026-12-12）：把收纳扩展到「魔法棒」（`#extensionsMenu`）——管理面板分成两组，两处菜单顶部各生成「更多按钮」，扩展项镜像点击命中内部 `.list-group-item.interactable`；重绘改用签名判断，避免换项漏刷。版本 dev.5。
 - 万物匣子 Gadget-Casket（2026-12-12）：修复「收起后点了没反应」——扩展项镜像改为派发完整指针序列（pointerdown → click），单发 `click()` 对监听 pointerdown 的扩展无效；同时按用户口径统一命名：`#options` 叫「原生工具栏」，`#extensionsMenu` 叫「魔法棒（扩展工具栏）」。版本 dev.6；酒馆 1.18.0 实测原元素收到完整事件序列，展开/收起/再展开循环正常。
+- 万物匣子 Gadget-Casket（2026-12-13）：新增执行入口三选一「收拢到快捷回复 / 隐藏 / 收拢到悬浮球」（`entries.mode`），恢复万物匣子自己的右下角「匣」悬浮球，与卡面入口共用同一弹层；归一化兼容旧 `entries.qr`/`entries.fab`。可见性控制独立为 `applyFabVisibility()`，在 HTML 注入后立即与 `applyEntrySettings()` 中调用，避免被其它步骤中断。版本 dev.7；本机酒馆 1.18.0 通过页面标题诊断确认 `mode=fab` 且 `hidden=false`（悬浮球逻辑显示正常）；三选一按钮状态同步与切换为静态检查（该自定义主题 + 小视口下 CDP 坐标点击超时，无法稳定实点）。

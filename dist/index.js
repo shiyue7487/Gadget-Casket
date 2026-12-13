@@ -24,7 +24,7 @@ const ACTIONS = {
   command: "执行指令",
 };
 const DEFAULT_SETTINGS = {
-  entries: { wand: true, qr: true, fab: true },
+  entries: { wand: true, qr: true, fab: true, mode: "fab" },
   wandTucked: [],
   qrTucked: [],
   quickReplies: { global: [], characters: {} },
@@ -83,8 +83,10 @@ function normalizeCharacterMap(value, normalizer) {
 
 function normalizeSettings(value) {
   const source = asObject(value);
+  const entries = { ...DEFAULT_SETTINGS.entries, ...asObject(source.entries) };
+  if (!["qr", "hidden", "fab"].includes(entries.mode)) entries.mode = "fab";
   return {
-    entries: { ...DEFAULT_SETTINGS.entries, ...asObject(source.entries) },
+    entries,
     wandTucked: Array.isArray(source.wandTucked)
       ? source.wandTucked.filter((item) => item && typeof item.key === "string").map((item) => ({ key: String(item.key), label: String(item.label || "") }))
       : [],
@@ -269,7 +271,7 @@ function ensureSendBar() {
   };
   casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
   casket.setAttribute("aria-label", casket.title);
-  casket.hidden = !settings.entries.qr;
+  casket.hidden = settings.entries.mode !== "qr";
 }
 
 // ---------- 匣子弹层 ----------
@@ -327,7 +329,6 @@ function addPopSection(title, buttons) {
 }
 
 function qrTuckedRecords() {
-  if (!settings.entries.qr) return [];
   const keys = new Set(settings.qrTucked);
   return qrRecords().filter((record) => keys.has(record.key));
 }
@@ -348,16 +349,14 @@ function renderPopover() {
     () => executeCustomQuick(entry),
   )));
 
-  if (settings.entries.qr) {
-    addPopSection("收进匣子的快捷回复", qrTuckedRecords().map((record) => createPopButton(
-      record.qr.label || `QR ${record.qr.id}`,
-      `${record.setName} · QR`,
-      async () => {
-        closePopover();
-        await record.qr.execute({}, false, false);
-      },
-    )));
-  }
+  addPopSection("收进匣子的快捷回复", qrTuckedRecords().map((record) => createPopButton(
+    record.qr.label || `QR ${record.qr.id}`,
+    `${record.setName} · QR`,
+    async () => {
+      closePopover();
+      await record.qr.execute({}, false, false);
+    },
+  )));
 
   if (settings.entries.wand) {
     addPopSection("收进匣子的菜单", wandItems()
@@ -598,7 +597,6 @@ function qrRecords() {
 
 function applyQrTuck() {
   document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
-  if (!settings.entries.qr) return;
   const keys = new Set(settings.qrTucked);
   for (const record of qrRecords()) {
     if (keys.has(record.key) && record.qr.dom?.isConnected) {
@@ -864,6 +862,9 @@ function syncSettingsControls() {
   document.querySelectorAll("[data-setting]").forEach((input) => {
     input.checked = Boolean(getSetting(input.dataset.setting));
   });
+  document.querySelectorAll("[data-gc-entry]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.gcEntry === settings.entries.mode);
+  });
 }
 
 function renderQuickList() {
@@ -1102,6 +1103,17 @@ async function handlePanelClick(event) {
 
   if (button.hasAttribute("data-gc-add-quick")) return addItem("quick");
   if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
+  if (button.dataset.gcEntry) {
+    const mode = button.dataset.gcEntry;
+    if (settings.entries.mode !== mode) {
+      settings.entries.mode = mode;
+      saveSettings();
+      applyEntrySettings();
+      syncSettingsControls();
+    }
+    setStatus(mode === "fab" ? "入口已切换到右下角悬浮球。" : mode === "qr" ? "入口已切换到发送键左侧。" : "匣子入口已隐藏。");
+    return;
+  }
   if (button.dataset.gcQuickScope) {
     quickScope = button.dataset.gcQuickScope;
     return renderQuickList();
@@ -1172,13 +1184,21 @@ function ensureExtensionControls() {
 
 // ---------- 应用入口设置 ----------
 
+function applyFabVisibility() {
+  const fab = byId("gc-fab");
+  if (fab) fab.hidden = settings?.entries?.mode !== "fab";
+}
+
 function applyEntrySettings() {
+  applyFabVisibility();
   ensureSendBar();
   ensureWandBlocks();
   watchWandMenus();
   applyWandTuck();
   applyQrTuck();
-  if (!settings.entries.qr && popAnchor === byId("gc-qr-casket")) closePopover();
+  const mode = settings.entries.mode;
+  if (mode !== "qr" && popAnchor === byId("gc-qr-casket")) closePopover();
+  if (mode !== "fab" && popAnchor === byId("gc-fab")) closePopover();
 }
 
 // ---------- 事件绑定 ----------
@@ -1192,6 +1212,12 @@ function bindEvents() {
   panel.addEventListener("change", handlePanelInput);
 
   document.querySelector("[data-gc-close-pop]").addEventListener("click", closePopover);
+
+  const fab = byId("gc-fab");
+  fab?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    togglePopover(fab);
+  });
 
   document.addEventListener("click", (event) => {
     const popover = byId("gc-popover");
@@ -1255,6 +1281,7 @@ async function initialize() {
     const template = document.createElement("template");
     template.innerHTML = await response.text();
     document.body.append(template.content.cloneNode(true));
+    applyFabVisibility();
 
     bindEvents();
     registerFloorCommands();
