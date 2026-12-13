@@ -91,7 +91,6 @@
     line-height: 1;
     text-shadow: 0 1px 3px rgb(0 0 0 / 45%);
     cursor: pointer;
-    transition: transform .14s ease, background .14s ease;
   }
   #gc-fab:hover, .gc-fab-mini:hover { transform: scale(1.05); background: rgb(40 40 46 / 88%); }
   #gc-fab.gc-fab-open { transform: scale(.92); }
@@ -109,10 +108,7 @@
   }
   #gc-fab-tray::-webkit-scrollbar { display: none; }
   #gc-fab-tray .gc-empty { width: 132px; padding: 8px 6px; font-size: 10px; line-height: 1.5; }
-  .gc-fab-mini {
-    font-size: calc(var(--gc-fab-size) * 0.42);
-    animation: gc-fab-mini-in .22s ease backwards;
-  }
+  .gc-fab-mini { font-size: calc(var(--gc-fab-size) * 0.42); }
   .gc-fab-mini img, .gc-fab-mini svg {
     position: relative;
     z-index: 1;
@@ -122,7 +118,6 @@
     pointer-events: none;
   }
   .gc-fab-mini .gc-fab-mini-glyph { position: relative; z-index: 1; font-size: calc(var(--gc-fab-size) * 0.42); line-height: 1; pointer-events: none; }
-  @keyframes gc-fab-mini-in { from { opacity: 0; transform: translateY(10px) scale(.8); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
   /* 收起的 QR 原按钮隐藏，从匣子弹层执行。 */
   .qr--button.gc-qr-tucked { display: none !important; }

@@ -708,12 +708,11 @@ function renderFabTray() {
   }
   const keys = new Set(settings.fabTucked);
   const records = fabRecords().filter((r) => keys.has(r.key));
-  for (const [index, record] of records.entries()) {
+  for (const record of records) {
     const bubble = createElement("button", "gc-fab-mini");
     bubble.type = "button";
     bubble.title = record.label;
     bubble.setAttribute("aria-label", record.label);
-    bubble.style.animationDelay = `${index * 45}ms`;
     bubble.append(fabIcon(record));
     bubble.addEventListener("click", (event) => {
       event.preventDefault();

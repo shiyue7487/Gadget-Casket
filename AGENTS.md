@@ -19,10 +19,10 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.11`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.12`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
-- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。万物匣子有自己的常驻右下角**悬浮胶囊** `#gc-fab-capsule`：**不套用酒馆皮肤**，固定为中性半磨砂透明药丸（灰 24% + `blur(14px)` + 白色 38% 描边），里面从下到上是「匣」球 `#gc-fab` 与收拢的小球区 `#gc-fab-tray`；点「匣」球时小球在胶囊内向上排开（`.gc-fab-mini-in` 淡入），再点收起，展开时「匣」球加 `.gc-fab-open` 缩小态。小球与「匣」球同尺寸（共用 `--gc-fab-size`），是深色扁圆按钮（78% 深灰底 + 白色 45% 描边 + 白字阴影）。酒馆的 `body.no-blur *` 会用 `!important` 清空模糊，胶囊用 `!important` 强制保留自身磨砂，这一点是刻意为之。
+- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。万物匣子有自己的常驻右下角**悬浮胶囊** `#gc-fab-capsule`：**不套用酒馆皮肤**，固定为中性半磨砂透明药丸（灰 24% + `blur(14px)` + 白色 38% 描边），里面从下到上是「匣」球 `#gc-fab` 与收拢的小球区 `#gc-fab-tray`；点「匣」球时小球在胶囊内立即向上排开（无动画、无过渡），再点收起，展开时「匣」球加 `.gc-fab-open` 缩小态。小球与「匣」球同尺寸（共用 `--gc-fab-size`），是深色扁圆按钮（78% 深灰底 + 白色 45% 描边 + 白字阴影）。酒馆的 `body.no-blur *` 会用 `!important` 清空模糊，胶囊用 `!important` 强制保留自身磨砂，这一点是刻意为之。
 - `entries.mode` 是**其它扩展的悬浮按钮**（如性能检测 `#pcFab`、双马尾 `#twintail-floating-fab`）的处理方式三选一：`fab`（收起后从右下角「匣」球展开胶囊小球执行）/ `hidden`（直接隐藏，无入口）/ `qr`（当作 QR 项从发送键左侧卡面匣执行）。它不是魔法棒菜单项或 QR 的入口开关；魔法棒/QR 的收拢由 `entries.wand` / `entries.qr` 独立控制（旧功能保留）。`mode` 非法时归一化为 `fab`；旧字段 `entries.fab` 保留兼容但不再使用。
 - 悬浮按钮通过 `fabRecords()` 检测：`button/[role=button]/a` 中 `position: fixed`、边长 20~90px、排除自身与 `#options`/`#extensionsMenu`。key 为 `id:<id>` 或 `el:<tag>.<class>[<label>]`；勾选结果存 `fabTucked`。已收起的按钮被 `display:none`（`.gc-fab-tucked`），检测时放宽尺寸检查以便能重新显示。球大小存 `fabMiniSize`（32~64，默认 48；与小球共用 `--gc-fab-size`，两者同尺寸）。旧值 <32（旧范围 12~36）归一化时迁移到 48。
 - 自动指令计数：当前聊天 `chat_metadata.gadgetCasket.automationCounts`，通过 `saveMetadataDebounced()` 保存
@@ -72,3 +72,4 @@
 - 万物匣子 Gadget-Casket（2026-12-13）：悬浮球美化——匣子球与胶囊小球统一为同尺寸立体圆球（描边、径向渐变、高光、内外阴影），共用 `--gc-fab-size`（`fabMiniSize` 32~64、默认 48，旧值 <32 迁移到 48）。版本 dev.9；截图确认外观与展开态。
 - 万物匣子 Gadget-Casket（2026-12-13）：把右下角入口改成用户要的**悬浮胶囊**——新增 `#gc-fab-capsule` 半透明药丸容器（皮肤混色 + 背景模糊 + 999px 圆角），「匣」球与收拢小球改为扁圆按钮（2px 半透明描边 + accent 混色），去掉立体渐变与玻璃高光；小球在胶囊内向上排开、超高内部滚动；没有可展开小球时点「匣」直接打开匣子弹层而不是显示空提示。版本 dev.10；本机酒馆 1.18.0 截图确认胶囊外观与展开态（2 个小球 + 匣球）。
 - 万物匣子 Gadget-Casket（2026-12-13）：按用户要求胶囊**不再套皮肤**，改为固定中性半磨砂透明（灰 24% 底 + 白 38% 描边 + `blur(14px)`），按钮改深色扁圆 + 白字；因酒馆 `body.no-blur *` 会 `!important` 清空模糊，胶囊用 `!important` 强制保留自身磨砂。版本 dev.11；本机酒馆 1.18.0 实测 `backdrop-filter` 已生效（`blur(14px) saturate(1.2)`），截图确认磨砂外观。
+- 万物匣子 Gadget-Casket（2026-12-13）：按用户要求去掉胶囊展开动画——删除 `.gc-fab-mini` 的 `gc-fab-mini-in` 淡入、逐个小球 45ms 延迟和按钮 `transition`，点击后小球即时出现。版本 dev.12；本机酒馆实测 `animationName: none`、`animationDuration: 0s`、`transitionDuration: 0s`。
