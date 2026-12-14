@@ -128,7 +128,16 @@
   }
   #gc-fab:hover { transform: scale(1.05); filter: brightness(1.12); }
   #gc-fab.gc-fab-open { transform: scale(.92); }
-  .gc-fab-main-glyph, #gc-panel .gc-preview-ball > span { position: relative; z-index: 1; }
+  /* 匣子图标：沿用酒馆自带的 Font Awesome 开箱图标，配柔和投影贴合玻璃球。 */
+  .gc-fab-icon {
+    position: relative;
+    z-index: 1;
+    font-size: calc(var(--gc-fab-size) * .52);
+    line-height: 1;
+    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 45%));
+    pointer-events: none;
+  }
+  #gc-panel .gc-preview-ball > span { position: relative; z-index: 1; }
   /* 收拢的小球只保留图标本身：不画圆圈、不填背景，尺寸与匣子球一致。 */
   .gc-fab-mini {
     position: relative;
@@ -327,7 +336,7 @@
 
 <div id="gc-fab-capsule" hidden>
   <div id="gc-fab-tray" hidden aria-label="收起的悬浮按钮"></div>
-  <button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子" aria-controls="gc-fab-tray" aria-expanded="false"><span class="gc-fab-main-glyph">匣</span></button>
+  <button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子" aria-controls="gc-fab-tray" aria-expanded="false"><i class="fa-solid fa-box-open gc-fab-icon" aria-hidden="true"></i></button>
 </div>
 
 <section id="gc-popover" class="popup vertical_scrolling_dialogue_popup left_aligned_dialogue_popup" hidden aria-label="万物匣子">
@@ -406,20 +415,20 @@
     </div>
     <div class="gc-skin-preview" aria-label="玻璃球皮肤实时预览">
       <div class="gc-preview-state">
-        <div class="gc-preview-stage" aria-hidden="true"><div class="gc-preview-ball"><span>匣</span></div></div>
+        <div class="gc-preview-stage" aria-hidden="true"><div class="gc-preview-ball"><i class="fa-solid fa-box-open gc-fab-icon" aria-hidden="true"></i></div></div>
         <span class="gc-preview-label">收起 · 独立玻璃球</span>
       </div>
       <div class="gc-preview-state">
         <div class="gc-preview-stage" aria-hidden="true">
           <div class="gc-preview-capsule">
             <div class="gc-preview-ball gc-preview-mini"><span>工</span></div>
-            <div class="gc-preview-ball"><span>匣</span></div>
+            <div class="gc-preview-ball"><i class="fa-solid fa-box-open gc-fab-icon" aria-hidden="true"></i></div>
           </div>
         </div>
         <span class="gc-preview-label">展开 · 透明细边胶囊</span>
       </div>
     </div>
-    <p class="gc-card-note">预览与真实悬浮球共用同一套玻璃、透明度和磨砂参数；展开态只保留一圈细边线，内部不填色。</p>
+    <p class="gc-card-note">预览与真实悬浮球共用同一套玻璃、透明度和磨砂参数；展开态只保留一圈细边线，内部不填色。图标取自酒馆自带的 Font Awesome（开箱）。</p>
   </section>
 
   <details class="gc-advanced">
