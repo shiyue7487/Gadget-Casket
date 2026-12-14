@@ -779,7 +779,6 @@ function applyFabMiniSize() {
   const size = settings.fabStyle.autoSize ? "clamp(18px, 3.6vw, 52px)" : `${settings.fabMiniSize}px`;
   root.style.setProperty("--gc-fab-size", size);
   root.style.setProperty("--gc-fab-opacity", (settings.fabStyle.opacity / 100).toFixed(2));
-  root.style.setProperty("--gc-fab-mini-opacity", (settings.fabStyle.opacity * .62 / 100).toFixed(2));
   root.style.setProperty("--gc-fab-blur", `${settings.fabStyle.blur}px`);
 
   const sizeValue = byId("gc-mini-size-value");
