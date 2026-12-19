@@ -2,9 +2,12 @@
 
 独立 SillyTavern 前端扩展：统一输入区快捷入口，提供全局/角色快捷输入、隐藏楼层、间隔执行指令和头像图像增强。不依赖 Server Plugin，不修改其他扩展的源码或 manifest。
 
-## 新会话阅读顺序
+## 新会话必读项
 
-1. 本文件 → 2. `manifest.json` → 3. `dist/index.js` → 4. `index.html`。按功能定位代码，不要无目的通读酒馆源码。
+1. 每次新会话先读本文件，并遵循下面的分支、版本和功能边界。
+2. 读取通用记忆索引 `C:\Users\16000\.qoder\memory\MEMORY.md` 及其中与当前任务相关的条目；读取项目记忆索引 `C:\Users\16000\.qoder\projects\D--tavern-extension-template-main\memory\MEMORY.md`，并查看相关经验与最近的工作日志/进度记录。
+3. 阅读 `manifest.json`、`dist/index.js`、`index.html`；按功能定位，不要无目的通读酒馆源码。
+4. 修改前核对当前分支、工作区状态及最新进度签名，保留已有未提交或未跟踪内容。
 
 ## 分支与版本（铁律）
 
@@ -19,14 +22,14 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.18`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.21`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
 - 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。面板参考原生 Quick Reply：粗体标题、`menu_button` / `text_pole` 原生控件与 `<hr>` 分隔，跟随酒馆皮肤，不再使用自绘深色卡片。三格主设置依次为「自定义快速回复」「快速收拢（原生工具、魔法棒、QR、悬浮球）」「皮肤设置（收起/展开双状态实时预览）」；自动指令、隐藏楼层、图像增强保留在底部默认折叠的「自动化与实用工具」`<details>` 中。
-- 万物匣子右下角入口收起时只有独立玻璃「匣」球 `#gc-fab`，外层 `#gc-fab-capsule` 无背景、边框、padding 或模糊；有收拢小球且点击展开后，外层加 `.gc-capsule-open`，只显示一圈细边线（1px `color-mix(--gc-text 60%)`），内部完全透明、不填色、不做磨砂、不加阴影。收拢的小球只显示图标本身，不画圆圈、不填背景、不加阴影，尺寸与「匣」球一致（同为 `--gc-fab-size`）；图片图标按原图轮廓裁成圆形（属于图标自身形状），带 `drop-shadow` 保证浅色背景下可辨。玻璃「匣」球使用半透明渐变、高光、细边与 `backdrop-filter`，球内图标是酒馆自带 Font Awesome 的开箱图标 `<i class="fa-solid fa-box-open gc-fab-icon">`（尺寸 = `--gc-fab-size × .52`，带柔光投影），第三格预览复用同一图标；实际球和预览共用 `--gc-fab-opacity` / `--gc-fab-blur`。酒馆的 `body.no-blur *` 会清空模糊，「匣」球刻意用高优先级 `!important` 保留磨砂。
+- 右下角入口展开时，收拢的第三方悬浮按钮位于上方的竖向胶囊 `#gc-fab-capsule` 内；万物匣子自己的圆球 `#gc-fab` 独立位于胶囊下方，两者通过 `right: calc(18px + var(--gc-fab-size) / 2); transform: translateX(50%)` 保证所有尺寸与 DPR 下严格居中对齐、间距 10px。视觉模仿性能检测的哑光细虚线风格：深色为 `rgb(30 33 48 / var(--gc-fab-opacity))` + 柔紫边/虚线/图标 `#b7a6d6`，浅色为暖奶白 `rgb(249 245 238 / var(--gc-fab-opacity))` + 藕粉边/虚线/图标 `#8f6789`，支持 `fabStyle.theme`（`auto` 跟随酒馆主题 / `light` / `dark`）。收起时只显示「匣」球，胶囊无背景、边框、padding 或模糊；展开后胶囊使用 `::after` 绘制 `inset: 3px` 内虚线框，内部按钮仅保留原图标，四周透明，不加灰色球底、圆形边框、磨砂、阴影或高光，图标颜色继承 `--gc-fab-ink`，图片图标裁圆显示。单图标时胶囊为正圆，多图标时略收紧行高（`0.84 × --gc-fab-size`）。`--gc-fab-size` 控制匣球与胶囊小球的统一尺寸；球内为内联 SVG 线框匣子图标（`stroke-width="2"`）。皮肤预览同步展示上方胶囊与下方独立匣球。酒馆的 `body.no-blur *` 会清空模糊，匣球与胶囊用 `!important` 保留轻磨砂。
 - `entries.mode` 是**其它扩展的悬浮按钮**（如性能检测 `#pcFab`、双马尾 `#twintail-floating-fab`）的处理方式三选一：`fab`（收起后从右下角「匣」球展开胶囊小球执行）/ `hidden`（直接隐藏，无入口）/ `qr`（当作 QR 项从发送键左侧卡面匣执行）。它不是魔法棒菜单项或 QR 的入口开关；魔法棒/QR 的收拢由 `entries.wand` / `entries.qr` 独立控制（旧功能保留）。`mode` 非法时归一化为 `fab`；旧字段 `entries.fab` 保留兼容但不再使用。
-- 悬浮按钮通过 `fabRecords(force)` 检测：`button/[role=button]/a` 中 `position: fixed`、边长 20~90px、排除自身与 `#options`/`#extensionsMenu`。结果用 `fabCache` 缓存；`scheduleSync` 里 `applyFabTuck` 走缓存不重扫（避免消息流期间每帧全量 `getComputedStyle` 卡顿），DOM 变化时 `markFabDirty` 只设 300ms 防抖重扫，打开胶囊/设置面板时 `force=true` 强制刷新。key 为 `id:<id>` 或 `el:<tag>.<class>[<label>]`；勾选结果存 `fabTucked`。已收起的按钮被 `display:none`（`.gc-fab-tucked`），检测时放宽尺寸检查以便能重新显示。球与小球共用 `--gc-fab-size`。`fabStyle.autoSize` 默认开启，尺寸为 `clamp(18px, 3.6vw, 52px)`（手机约 18px、桌面最大 52px）；关闭后使用 `fabMiniSize`（18~64，默认 48）。`fabStyle.opacity`（12~60，默认 34）与 `fabStyle.blur`（0~30，默认 16）控制玻璃不透明度与磨砂，第三格预览和真实球同步更新。
-- **防 MutationObserver 反馈循环**：`applyFabTuck`/`applyQrTuck` 只在状态确实变化时才增删 class（不再「先全删再加」），`ensureSendBar` 用签名判断是否需要重建 pin 按钮；否则每次 `scheduleSync` 都会改 DOM 触发自身 observer 死循环，主线程被打满、点击胶囊延迟数百毫秒。`renderFabTray` 打开胶囊时用缓存 `fabRecords()` 而非强制重扫，点击处理约 1~2ms。胶囊加 `will-change: transform, opacity` + `contain: layout style` 提升合成层。
+- 悬浮按钮通过 `fabRecords(force)` 检测：`button/[role=button]/a` 中 `position: fixed`、边长 20~90px、排除自身与 `#options`/`#extensionsMenu`。结果用 `fabCache` 缓存；`scheduleSync` 里 `applyFabTuck` 走缓存不重扫（避免消息流期间每帧全量 `getComputedStyle` 卡顿），DOM 变化时 `markFabDirty` 只设 300ms 防抖重扫，打开胶囊/设置面板时 `force=true` 强制刷新。key 为 `id:<id>` 或 `el:<tag>.<class>[<label>]`；勾选结果存 `fabTucked`。已收起的按钮被 `display:none`（`.gc-fab-tucked`），检测时放宽尺寸检查以便能重新显示。球与小球共用 `--gc-fab-size`。`fabStyle.autoSize` 默认开启，尺寸为 `clamp(24px, 4.4vw, 48px)`（与性能检测一致，最小 24px、桌面最大 48px）；关闭后使用 `fabMiniSize`（24~48，默认 48）。`fabStyle.opacity`（20~96，默认 88）与 `fabStyle.blur`（0~24，默认 8）控制底色不透明度与轻磨砂，`fabStyle.theme`（`auto` / `light` / `dark`，默认 `auto`）控制浅/深色配色，第三格预览和真实球同步更新。未改过旧玻璃默认（`opacity: 34, blur: 16` 且无 `theme`）会自动迁移为哑光默认（`88 / 8`）。
+- **防 MutationObserver 反馈循环**：`applyFabTuck`/`applyQrTuck` 只在状态确实变化时才增删 class（不再「先全删再加」），`ensureSendBar` 用签名判断是否需要重建 pin 按钮；否则每次 `scheduleSync` 都会改 DOM 触发自身 observer 死循环，主线程被打满、点击胶囊延迟数百毫秒。`renderFabTray` 打开胶囊时用缓存 `fabRecords()` 而非强制重扫，点击处理约 1~2ms。胶囊使用 `contain: layout style` 隔离布局；展开不使用动画，不缩放匣球。
 - 自动指令计数：当前聊天 `chat_metadata.gadgetCasket.automationCounts`，通过 `saveMetadataDebounced()` 保存
 - 角色专属配置键：角色 `avatar` 文件名；监听 `CHARACTER_RENAMED` 迁移
 - 远端仓库：`https://github.com/shiyue7487/Gadget-Casket`（`origin`，当前只有 `dev` 分支；`main` 等用户要求转正时再建）
@@ -81,3 +84,5 @@
 - 万物匣子 Gadget-Casket（2026-12-14）：悬浮入口改为「收起只有玻璃匣球、展开才出现透明细边胶囊」，球体加入玻璃渐变、高光与可调磨砂；新增自动响应式尺寸（手机 18px、桌面最大 52px）及手动大小/不透明度/模糊设置。设置面板参考 QR 助手改为原生控件三格：自定义快速回复、四类快速收拢、带双状态实时预览的皮肤设置；自动化与实用工具折叠保留。修复移动端原生文字按钮被挤成竖排。版本 dev.16；本机酒馆 1.18.0 实测手机 18px、桌面 52px、展开胶囊、滑块联动、重载持久化、快速回复新增/编辑/删除与资源 200，测试数据已恢复。
 - 万物匣子 Gadget-Casket（2026-12-14）：按用户提供的 ST星馆悬浮球示例调整外观——展开胶囊改为只保留一圈细边线，内部完全透明（去掉 10% 底色、磨砂与阴影）；收拢小球不再画圆圈/填背景/加阴影，只显示图标本身，图片图标按原图轮廓裁圆，全部与「匣」球同为 `--gc-fab-size` 统一尺寸；第三格预览同步更新。版本 dev.17；本机酒馆 1.18.0 实测收起态无胶囊、展开态胶囊 `background: transparent` + `border 1px`、小球 52px 且无边框背景、预览小球无圆圈，截图确认。
 - 万物匣子 Gadget-Casket（2026-12-14）：按用户反馈把球内文字「匣」换成更好看的图标——改用酒馆自带 Font Awesome 的 `fa-box-open`（开箱）白色图标 + 柔光投影，尺寸随 `--gc-fab-size` 缩放，第三格两个预览同步换用同一图标。版本 dev.18；本机酒馆 1.18.0 实测图标已由 `Font Awesome 6 Free` 渲染（27px @52px 球），玻璃球与预览截图确认。
+- 万物匣子 Gadget-Casket（2026-12-14）：按参考图重排右下角悬浮入口——其它扩展按钮装进上方竖向磨砂圆球胶囊，万物匣子青蓝玻璃「匣」球独立放在下方；同步更新设置预览、版本与每次新会话必读的通用/项目记忆和进度索引规则。版本 dev.19；本机 SillyTavern 1.18.0 浏览器实测展开/收起及 Escape 收起，确认匣球固定 52px、上方胶囊与匣球间距 12px、磨砂 blur(16px) 生效、内联 SVG 图标已渲染；JS 语法与差异空白检查通过，未重新实测第三方按钮执行与移动端外观。未提交或推送。
+- 万物匣子 Gadget-Casket（2026-12-15）：对齐性能检测尺寸（24~48px）并去掉收纳图标灰球底、过滤自身 MutationObserver 反馈；随后按性能检测哑光细虚线风格重做悬浮球与上方胶囊——移除高亮青蓝渐变与反光，改为浅/深色双套低饱和配色（默认 88% 不透明度 / 8px 模糊，兼容迁移未改动的旧默认值 34/16），新增「跟随主题 / 浅色 / 深色」三态配色按钮；胶囊内图标继承 `--gc-fab-ink` 解决 SVG 发黑，使用 `::after` 绘制内虚线框、`translateX(50%)` 保证居中、单图标保持正圆并收紧多图标间距。版本 dev.21；本机 SillyTavern 1.18.0 浏览器实测与 `#pcFab` 同为 48px 同色同框、`centerDeltaX: 0`、间距 10px、单图标胶囊 61.6×61.6 正圆、浅/深/跟随切换与 Escape 收起正常、透明图标无底色/边框/阴影，已提交并推送 `origin/dev`。移动端外观与真实点击转发第三方按钮为静态检查。

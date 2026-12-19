@@ -29,7 +29,7 @@ const DEFAULT_SETTINGS = {
   qrTucked: [],
   fabTucked: [],
   fabMiniSize: 48,
-  fabStyle: { autoSize: true, opacity: 34, blur: 16 },
+  fabStyle: { autoSize: true, opacity: 88, blur: 8, theme: "auto" },
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
   appearance: { hdAvatar: false, preserveColor: false },
@@ -105,17 +105,22 @@ function normalizeSettings(value) {
     },
     fabMiniSize: (() => {
       const raw = Number(source.fabMiniSize);
-      if (!raw || raw < 18) return DEFAULT_SETTINGS.fabMiniSize;
-      return Math.min(64, Math.max(18, Math.round(raw)));
+      if (!raw || raw < 24) return DEFAULT_SETTINGS.fabMiniSize;
+      return Math.min(48, Math.max(24, Math.round(raw)));
     })(),
-    fabStyle: {
-      autoSize: source.fabStyle?.autoSize !== false,
-      opacity: Math.min(60, Math.max(12, Math.round(Number(source.fabStyle?.opacity) || DEFAULT_SETTINGS.fabStyle.opacity))),
-      blur: (() => {
-        const raw = Number(source.fabStyle?.blur ?? DEFAULT_SETTINGS.fabStyle.blur);
-        return Number.isFinite(raw) ? Math.min(30, Math.max(0, Math.round(raw))) : DEFAULT_SETTINGS.fabStyle.blur;
-      })(),
-    },
+    fabStyle: (() => {
+      const rawStyle = asObject(source.fabStyle);
+      const isOldDefault = rawStyle.theme === undefined && Number(rawStyle.opacity) === 34 && Number(rawStyle.blur) === 16;
+      const opacityRaw = isOldDefault ? DEFAULT_SETTINGS.fabStyle.opacity : Number(rawStyle.opacity);
+      const blurRaw = isOldDefault ? DEFAULT_SETTINGS.fabStyle.blur : Number(rawStyle.blur ?? DEFAULT_SETTINGS.fabStyle.blur);
+      const theme = ["auto", "light", "dark"].includes(rawStyle.theme) ? rawStyle.theme : "auto";
+      return {
+        autoSize: rawStyle.autoSize !== false,
+        opacity: Number.isFinite(opacityRaw) ? Math.min(96, Math.max(20, Math.round(opacityRaw))) : DEFAULT_SETTINGS.fabStyle.opacity,
+        blur: Number.isFinite(blurRaw) ? Math.min(24, Math.max(0, Math.round(blurRaw))) : DEFAULT_SETTINGS.fabStyle.blur,
+        theme,
+      };
+    })(),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
   };
 }
@@ -761,7 +766,6 @@ function renderFabTray() {
     bubble.type = "button";
     bubble.title = record.label;
     bubble.setAttribute("aria-label", record.label);
-    // 有图片图标的按图片处理：背景透明、图片裁成圆；否则用半透明球透出 SVG/文字。
     if (record.element.querySelector("img")) bubble.classList.add("has-image");
     bubble.append(fabIcon(record));
     bubble.addEventListener("click", (event) => {
@@ -774,12 +778,41 @@ function renderFabTray() {
   if (!records.length) tray.append(createElement("div", "gc-empty", "还没有收起悬浮按钮。到扩展设置勾选要收起的项目。"));
 }
 
+function detectHostTheme() {
+  try {
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;color:var(--SmartThemeBodyColor);";
+    document.body.appendChild(probe);
+    const bodyText = getComputedStyle(probe).color || getComputedStyle(document.body).color;
+    probe.remove();
+    const match = String(bodyText).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    if (match) {
+      const lum = (Number(match[1]) * 299 + Number(match[2]) * 587 + Number(match[3]) * 114) / 1000;
+      return lum < 145 ? "light" : "dark";
+    }
+  } catch { /* fallback below */ }
+  return globalThis.matchMedia?.("(prefers-color-scheme: light)")?.matches ? "light" : "dark";
+}
+
+function applyFabTheme() {
+  const mode = settings.fabStyle.theme;
+  const resolved = mode === "auto" ? detectHostTheme() : mode;
+  for (const id of ["gc-fab-capsule", "gc-fab", "gc-panel"]) {
+    const el = byId(id);
+    if (el && el.dataset.gcTheme !== resolved) el.dataset.gcTheme = resolved;
+  }
+  document.querySelectorAll("[data-gc-theme]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.gcTheme === mode);
+  });
+}
+
 function applyFabMiniSize() {
   const root = document.documentElement;
-  const size = settings.fabStyle.autoSize ? "clamp(18px, 3.6vw, 52px)" : `${settings.fabMiniSize}px`;
+  const size = settings.fabStyle.autoSize ? "clamp(24px, 4.4vw, 48px)" : `${settings.fabMiniSize}px`;
   root.style.setProperty("--gc-fab-size", size);
   root.style.setProperty("--gc-fab-opacity", (settings.fabStyle.opacity / 100).toFixed(2));
   root.style.setProperty("--gc-fab-blur", `${settings.fabStyle.blur}px`);
+  applyFabTheme();
 
   const sizeValue = byId("gc-mini-size-value");
   const sizeSlider = byId("gc-mini-size");
@@ -1341,6 +1374,16 @@ async function handlePanelClick(event) {
     setStatus(mode === "fab" ? "悬浮按钮收拢到右下角「匣」球。" : mode === "qr" ? "悬浮按钮收拢到快捷回复。" : "悬浮按钮已隐藏。");
     return;
   }
+  if (button.dataset.gcTheme) {
+    const theme = button.dataset.gcTheme;
+    if (["auto", "light", "dark"].includes(theme) && settings.fabStyle.theme !== theme) {
+      settings.fabStyle.theme = theme;
+      saveSettings();
+      applyFabTheme();
+    }
+    setStatus(theme === "auto" ? "悬浮球配色：跟随酒馆主题。" : theme === "light" ? "悬浮球配色：浅色。" : "悬浮球配色：深色。");
+    return;
+  }
   if (button.dataset.gcQuickScope) {
     quickScope = button.dataset.gcQuickScope;
     return renderQuickList();
@@ -1479,19 +1522,19 @@ function bindEvents() {
 
   const miniSize = byId("gc-mini-size");
   miniSize?.addEventListener("input", () => {
-    settings.fabMiniSize = Math.min(64, Math.max(18, Number(miniSize.value) || 48));
+    settings.fabMiniSize = Math.min(48, Math.max(24, Number(miniSize.value) || 48));
     applyFabMiniSize();
     saveSettings();
   });
   const glassOpacity = byId("gc-glass-opacity");
   glassOpacity?.addEventListener("input", () => {
-    settings.fabStyle.opacity = Math.min(60, Math.max(12, Number(glassOpacity.value) || 34));
+    settings.fabStyle.opacity = Math.min(96, Math.max(20, Number(glassOpacity.value) || 88));
     applyFabMiniSize();
     saveSettings();
   });
   const glassBlur = byId("gc-glass-blur");
   glassBlur?.addEventListener("input", () => {
-    settings.fabStyle.blur = Math.min(30, Math.max(0, Number(glassBlur.value) || 0));
+    settings.fabStyle.blur = Math.min(24, Math.max(0, Number(glassBlur.value) || 0));
     applyFabMiniSize();
     saveSettings();
   });
@@ -1546,7 +1589,10 @@ function scheduleSync() {
 }
 
 function startObservers() {
-  const domObserver = new MutationObserver(() => {
+  const domObserver = new MutationObserver((mutations) => {
+    const ownUi = "#gc-fab-capsule, #gc-fab, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block";
+    // 胶囊重绘不能再次触发按钮重扫，否则会每 300ms 自行重绘一次。
+    if (mutations.every((mutation) => mutation.target.closest?.(ownUi))) return;
     scheduleSync();
     markFabDirty();
   });

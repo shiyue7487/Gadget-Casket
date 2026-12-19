@@ -10,12 +10,32 @@
     --gc-accent: var(--SmartThemeEmColor, #d3b78a);
     --gc-accent-bg: color-mix(in srgb, var(--gc-accent) 18%, var(--gc-panel));
     --gc-danger: #dc8383;
-    --gc-fab-size: clamp(18px, 3.6vw, 52px);
-    --gc-fab-opacity: .34;
-    --gc-fab-blur: 16px;
+    --gc-fab-size: clamp(24px, 4.4vw, 48px);
+    --gc-fab-opacity: .88;
+    --gc-fab-blur: 8px;
+    --gc-fab-surface: rgb(30 33 48 / var(--gc-fab-opacity));
+    --gc-fab-border: rgb(183 166 214 / 48%);
+    --gc-fab-dash: rgb(183 166 214 / 36%);
+    --gc-fab-ink: #b7a6d6;
+    --gc-fab-shadow: 0 4px 14px rgb(0 0 0 / 36%);
   }
 
-  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab, #gc-fab-capsule { box-sizing: border-box; }
+  :is(#gc-fab-capsule, #gc-fab, #gc-panel)[data-gc-theme="light"] {
+    --gc-fab-surface: rgb(249 245 238 / var(--gc-fab-opacity));
+    --gc-fab-border: rgb(152 108 142 / 48%);
+    --gc-fab-dash: rgb(152 108 142 / 42%);
+    --gc-fab-ink: #8f6789;
+    --gc-fab-shadow: 0 3px 12px rgb(96 72 92 / 14%);
+  }
+  :is(#gc-fab-capsule, #gc-fab, #gc-panel)[data-gc-theme="dark"] {
+    --gc-fab-surface: rgb(30 33 48 / var(--gc-fab-opacity));
+    --gc-fab-border: rgb(183 166 214 / 48%);
+    --gc-fab-dash: rgb(183 166 214 / 36%);
+    --gc-fab-ink: #b7a6d6;
+    --gc-fab-shadow: 0 4px 14px rgb(0 0 0 / 36%);
+  }
+
+  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab, #gc-fab-capsule, .gc-fab-mini { box-sizing: border-box; }
   #gc-panel { color: var(--gc-text); font-family: inherit; }
   #gc-sendbar, #gc-fab, #gc-fab-capsule {
     color: var(--gc-text);
@@ -60,37 +80,51 @@
   .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
   .gc-casket-button img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 
-  /* 收起时只有一颗玻璃球；展开后才给外层加上透明细边胶囊。 */
   #gc-fab-capsule {
     position: fixed;
-    right: 18px;
-    bottom: 150px;
+    right: calc(18px + var(--gc-fab-size) / 2);
+    bottom: calc(150px + var(--gc-fab-size) + 10px);
     z-index: 9986;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0;
     padding: 0;
     border: 0 solid transparent;
     border-radius: 999px;
     background: transparent;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
     box-shadow: none;
-    will-change: transform, opacity;
+    transform: translateX(50%);
     contain: layout style;
   }
-  /* 展开态只留一圈细边线，内部完全透明：不填色、不做磨砂、不加阴影。 */
-  #gc-fab-capsule.gc-capsule-open {
-    gap: 4px;
-    padding: 5px;
-    border-width: 1px;
-    border-color: color-mix(in srgb, var(--gc-text, #888) 60%, transparent);
-    background: transparent;
-    box-shadow: none;
+  #gc-fab-capsule.gc-capsule-open, #gc-panel .gc-preview-capsule {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px;
+    border: 1.5px solid var(--gc-fab-border);
+    border-radius: 999px;
+    color: var(--gc-fab-ink);
+    background: var(--gc-fab-surface);
+    -webkit-backdrop-filter: blur(var(--gc-fab-blur)) !important;
+    backdrop-filter: blur(var(--gc-fab-blur)) !important;
+    box-shadow: var(--gc-fab-shadow);
+  }
+  #gc-fab-capsule.gc-capsule-open { position: fixed; }
+  #gc-fab-capsule.gc-capsule-open::after, #gc-panel .gc-preview-capsule::after,
+  #gc-fab::after, #gc-panel .gc-preview-ball::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 1px dashed var(--gc-fab-dash);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  #gc-fab {
+    position: fixed;
+    right: 18px;
+    bottom: 150px;
+    z-index: 9986;
   }
   #gc-fab, #gc-panel .gc-preview-ball {
-    --gc-ball-opacity: var(--gc-fab-opacity);
     position: relative;
     display: grid;
     width: var(--gc-fab-size);
@@ -99,46 +133,30 @@
     place-items: center;
     overflow: hidden;
     padding: 0;
-    border: 1px solid rgb(255 255 255 / calc(var(--gc-ball-opacity) + .2));
+    border: 1.5px solid var(--gc-fab-border);
     border-radius: 50%;
-    color: rgb(255 255 255 / 94%);
-    background: linear-gradient(145deg,
-      rgb(255 255 255 / calc(var(--gc-ball-opacity) + .18)) 0%,
-      rgb(175 205 230 / var(--gc-ball-opacity)) 43%,
-      rgb(75 100 135 / var(--gc-ball-opacity)) 100%);
-    -webkit-backdrop-filter: blur(var(--gc-fab-blur)) saturate(150%) !important;
-    backdrop-filter: blur(var(--gc-fab-blur)) saturate(150%) !important;
-    box-shadow:
-      inset 0 1px 1px rgb(255 255 255 / 58%),
-      inset 0 -8px 14px rgb(40 70 110 / 12%),
-      0 5px 16px rgb(0 0 0 / 16%);
+    color: var(--gc-fab-ink);
+    background: var(--gc-fab-surface);
+    -webkit-backdrop-filter: blur(var(--gc-fab-blur)) !important;
+    backdrop-filter: blur(var(--gc-fab-blur)) !important;
+    box-shadow: var(--gc-fab-shadow);
     font-size: calc(var(--gc-fab-size) * .38);
     font-weight: 700;
     line-height: 1;
-    text-shadow: 0 1px 4px rgb(0 0 0 / 55%), 0 0 1px rgb(0 0 0 / 45%);
     cursor: pointer;
   }
-  #gc-fab::before, #gc-panel .gc-preview-ball::before {
-    content: "";
-    position: absolute;
-    inset: 7% 14% 52%;
-    border-radius: 50%;
-    background: linear-gradient(180deg, rgb(255 255 255 / 52%), rgb(255 255 255 / 0));
-    pointer-events: none;
-  }
-  #gc-fab:hover { transform: scale(1.05); filter: brightness(1.12); }
-  #gc-fab.gc-fab-open { transform: scale(.92); }
-  /* 匣子图标：沿用酒馆自带的 Font Awesome 开箱图标，配柔和投影贴合玻璃球。 */
+  #gc-fab { position: fixed; }
+  #gc-fab:hover { filter: brightness(1.06); }
+  #gc-fab:focus-visible, .gc-fab-mini:focus-visible { outline: 2px solid var(--gc-fab-ink); outline-offset: 3px; }
   .gc-fab-icon {
     position: relative;
     z-index: 1;
-    font-size: calc(var(--gc-fab-size) * .52);
+    width: 52%;
+    height: 52%;
     line-height: 1;
-    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 45%));
     pointer-events: none;
   }
   #gc-panel .gc-preview-ball > span { position: relative; z-index: 1; }
-  /* 收拢的小球只保留图标本身：不画圆圈、不填背景，尺寸与匣子球一致。 */
   .gc-fab-mini {
     position: relative;
     display: grid;
@@ -150,7 +168,7 @@
     padding: 0;
     border: 0;
     border-radius: 0;
-    color: var(--gc-text, #f2f0f5);
+    color: var(--gc-fab-ink);
     background: transparent;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -160,28 +178,27 @@
     line-height: 1;
     cursor: pointer;
   }
-  .gc-fab-mini:hover { filter: brightness(1.18) drop-shadow(0 0 6px rgb(255 255 255 / 35%)); }
+  #gc-fab-tray:has(.gc-fab-mini + .gc-fab-mini) .gc-fab-mini { height: calc(var(--gc-fab-size) * .84); }
+  .gc-fab-mini:hover { opacity: .78; }
   .gc-fab-mini img, .gc-fab-mini svg {
     position: relative;
     z-index: 1;
-    width: 68%;
-    height: 68%;
+    width: 56%;
+    height: 56%;
     object-fit: contain;
     pointer-events: none;
-    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 45%));
   }
   /* 图片图标保持原图轮廓裁成圆形，这是图标自身形状，不再是额外圆圈。 */
-  .gc-fab-mini.has-image img { width: 88%; height: 88%; border-radius: 50%; object-fit: cover; }
+  .gc-fab-mini.has-image img { width: 82%; height: 82%; border-radius: 50%; object-fit: cover; }
 
-  /* 胶囊内部：收拢的悬浮按钮在匣子球上方竖排，超出高度时内部滚动。 */
   #gc-fab-tray {
     display: flex;
-    max-height: 58vh;
+    max-height: min(58vh, calc(100dvh - 190px - var(--gc-fab-size)));
     overflow-x: hidden;
     overflow-y: auto;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
+    gap: 2px;
     scrollbar-width: none;
   }
   #gc-fab-tray::-webkit-scrollbar { display: none; }
@@ -291,8 +308,10 @@
   .gc-preview-stage {
     display: flex;
     min-height: 142px;
-    align-items: flex-end;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
     padding: 12px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 10px;
@@ -301,27 +320,7 @@
       repeating-conic-gradient(rgb(127 127 127 / 12%) 0% 25%, transparent 0% 50%) 0 / 18px 18px;
   }
   .gc-preview-label { display: block; margin-top: 5px; font-size: .75em; text-align: center; opacity: .65; }
-  .gc-preview-capsule {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 5px;
-    border: 1px solid color-mix(in srgb, var(--gc-text, #888) 60%, transparent);
-    border-radius: 999px;
-    background: transparent;
-  }
   #gc-panel .gc-preview-ball { cursor: default; }
-  /* 预览里的小球与真实小球一致：只显示图标，不画圆圈。 */
-  #gc-panel .gc-preview-ball.gc-preview-mini {
-    border: 0;
-    color: var(--gc-text, #f2f0f5);
-    background: transparent;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    box-shadow: none;
-  }
-  #gc-panel .gc-preview-ball.gc-preview-mini::before { display: none; }
   .gc-advanced { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor); }
   .gc-advanced > summary { padding: 4px 0 10px; font-weight: 700; cursor: pointer; }
   .gc-advanced[open] > summary { margin-bottom: 5px; }
@@ -336,8 +335,8 @@
 
 <div id="gc-fab-capsule" hidden>
   <div id="gc-fab-tray" hidden aria-label="收起的悬浮按钮"></div>
-  <button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子" aria-controls="gc-fab-tray" aria-expanded="false"><i class="fa-solid fa-box-open gc-fab-icon" aria-hidden="true"></i></button>
 </div>
+<button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子" aria-controls="gc-fab-tray" aria-expanded="false"><svg class="gc-fab-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 5 11 6-11 6L5 11 16 5Z"/><path d="M5 11v12l11 6 11-6V11M16 17v12M10.5 8l11 6"/></svg></button>
 
 <section id="gc-popover" class="popup vertical_scrolling_dialogue_popup left_aligned_dialogue_popup" hidden aria-label="万物匣子">
   <div class="gc-pop-head">
@@ -390,7 +389,7 @@
         <button class="menu_button" type="button" data-gc-entry="hidden">直接隐藏</button>
       </div>
       <div class="gc-editor-list" id="gc-fab-manage"></div>
-      <p class="gc-card-note">勾选后收进右下角玻璃「匣」球；点击匣子球向上展开胶囊，再点原图标即可执行。</p>
+      <p class="gc-card-note">勾选后放入右下角上方的胶囊；点击下方独立的「匣」球展开，再点对应图标即可执行。</p>
     </div>
   </section>
 
@@ -398,37 +397,41 @@
 
   <section class="gc-settings-section" aria-labelledby="gc-skin-title">
     <div class="gc-section-head"><h2 id="gc-skin-title">3. 皮肤设置</h2></div>
-    <label class="gc-check"><input type="checkbox" data-setting="fabStyle.autoSize"><span>随界面自动调整大小<small>手机约 18px，电脑随视口增大；关闭后可手动指定。</small></span></label>
+    <span class="gc-entry-label">悬浮球配色</span>
+    <div class="gc-scope gc-theme-group" aria-label="悬浮球配色模式">
+      <button class="menu_button" type="button" data-gc-theme="auto">跟随主题</button>
+      <button class="menu_button" type="button" data-gc-theme="light">浅色</button>
+      <button class="menu_button" type="button" data-gc-theme="dark">深色</button>
+    </div>
+    <label class="gc-check"><input type="checkbox" data-setting="fabStyle.autoSize"><span>随界面自动调整大小<small>与性能检测悬浮球同尺寸，随屏幕宽度调整为 24～48px；关闭后可手动指定。</small></span></label>
     <div class="gc-skin-controls">
       <div class="gc-range-field">
         <label for="gc-mini-size"><span>手动球体大小</span><b><span id="gc-mini-size-value">48</span>px</b></label>
-        <input id="gc-mini-size" type="range" min="18" max="64" step="1" value="48">
+        <input id="gc-mini-size" type="range" min="24" max="48" step="1" value="48">
       </div>
       <div class="gc-range-field">
-        <label for="gc-glass-opacity"><span>玻璃不透明度</span><b><span id="gc-glass-opacity-value">34</span>%</b></label>
-        <input id="gc-glass-opacity" type="range" min="12" max="60" step="1" value="34">
+        <label for="gc-glass-opacity"><span>底色不透明度</span><b><span id="gc-glass-opacity-value">88</span>%</b></label>
+        <input id="gc-glass-opacity" type="range" min="20" max="96" step="1" value="88">
       </div>
       <div class="gc-range-field">
-        <label for="gc-glass-blur"><span>背景磨砂</span><b><span id="gc-glass-blur-value">16</span>px</b></label>
-        <input id="gc-glass-blur" type="range" min="0" max="30" step="1" value="16">
+        <label for="gc-glass-blur"><span>背景磨砂</span><b><span id="gc-glass-blur-value">8</span>px</b></label>
+        <input id="gc-glass-blur" type="range" min="0" max="24" step="1" value="8">
       </div>
     </div>
-    <div class="gc-skin-preview" aria-label="玻璃球皮肤实时预览">
+    <div class="gc-skin-preview" aria-label="悬浮球皮肤实时预览">
       <div class="gc-preview-state">
-        <div class="gc-preview-stage" aria-hidden="true"><div class="gc-preview-ball"><i class="fa-solid fa-box-open gc-fab-icon" aria-hidden="true"></i></div></div>
-        <span class="gc-preview-label">收起 · 独立玻璃球</span>
+        <div class="gc-preview-stage" aria-hidden="true"><div class="gc-preview-ball"><svg class="gc-fab-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 5 11 6-11 6L5 11 16 5Z"/><path d="M5 11v12l11 6 11-6V11M16 17v12M10.5 8l11 6"/></svg></div></div>
+        <span class="gc-preview-label">收起 · 独立圆球</span>
       </div>
       <div class="gc-preview-state">
         <div class="gc-preview-stage" aria-hidden="true">
-          <div class="gc-preview-capsule">
-            <div class="gc-preview-ball gc-preview-mini"><span>工</span></div>
-            <div class="gc-preview-ball"><i class="fa-solid fa-box-open gc-fab-icon" aria-hidden="true"></i></div>
-          </div>
+          <div class="gc-preview-capsule"><div class="gc-fab-mini"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></div></div>
+          <div class="gc-preview-ball"><svg class="gc-fab-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 5 11 6-11 6L5 11 16 5Z"/><path d="M5 11v12l11 6 11-6V11M16 17v12M10.5 8l11 6"/></svg></div>
         </div>
-        <span class="gc-preview-label">展开 · 透明细边胶囊</span>
+        <span class="gc-preview-label">展开 · 上方胶囊收纳，下方独立匣球</span>
       </div>
     </div>
-    <p class="gc-card-note">预览与真实悬浮球共用同一套玻璃、透明度和磨砂参数；展开态只保留一圈细边线，内部不填色。图标取自酒馆自带的 Font Awesome（开箱）。</p>
+    <p class="gc-card-note">参考性能检测的哑光细虚线风格，预览与真实悬浮入口共用同一套浅/深色变量；胶囊内仅显示缩放后的原图标。</p>
   </section>
 
   <details class="gc-advanced">
