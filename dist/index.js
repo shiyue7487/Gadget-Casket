@@ -498,8 +498,10 @@ function simulatePointerClick(target) {
 
 function triggerWandItem(item) {
   if (item.source === "extensions") {
-    // 部分扩展把点击监听挂在内部的 list-group-item 上，直接点容器不一定生效。
+    // 扩展按钮通常是 container 内的 .list-group-item，但不一定带 interactable。
+    // 直接派发到 container 不会触发子元素监听，所以依次向内找真正的按钮。
     const target = item.element.querySelector(".list-group-item.interactable")
+      || item.element.querySelector(".list-group-item")
       || item.element.querySelector(".interactable")
       || item.element;
     simulatePointerClick(target);

@@ -52,6 +52,18 @@
   #extensionsMenu > div.gc-wand-tucked { display: none !important; }
   .gc-wand-block { display: flex; flex-direction: column; }
   .gc-wand-block:not([hidden]) { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--SmartThemeBorderColor); }
+  /* 镜像行对齐原生菜单项的间距与透明度，避免挤在一起 */
+  .gc-wand-block > .gc-wand-mirror,
+  .gc-wand-block > .gc-wand-toggle,
+  .gc-wand-block > .gc-wand-collapse {
+    padding: 5px 5px;
+    column-gap: 10px;
+    align-items: baseline;
+    opacity: 0.5;
+  }
+  .gc-wand-block > .gc-wand-mirror:hover,
+  .gc-wand-block > .gc-wand-toggle:hover,
+  .gc-wand-block > .gc-wand-collapse:hover { opacity: 1; }
   .gc-wand-toggle, .gc-wand-collapse { cursor: pointer; color: inherit; font-weight: inherit; }
   .gc-wand-toggle span, .gc-wand-collapse span { font-weight: inherit; }
   .gc-manage-group { display: grid; gap: 2px; margin-bottom: 10px; }
