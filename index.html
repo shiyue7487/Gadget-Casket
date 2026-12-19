@@ -50,22 +50,16 @@
   /* 原生菜单项只镜像行为，字体、颜色和字重完全沿用当前皮肤。 */
   #options .options-content a.gc-wand-tucked,
   #extensionsMenu > div.gc-wand-tucked { display: none !important; }
-  .gc-wand-block { display: flex; flex-direction: column; }
-  .gc-wand-block:not([hidden]) { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--SmartThemeBorderColor); }
-  /* 镜像行对齐原生菜单项的间距与透明度，避免挤在一起 */
-  .gc-wand-block > .gc-wand-mirror,
-  .gc-wand-block > .gc-wand-toggle,
-  .gc-wand-block > .gc-wand-collapse {
-    padding: 5px 5px;
-    column-gap: 10px;
-    align-items: baseline;
-    opacity: 0.5;
-  }
-  .gc-wand-block > .gc-wand-mirror:hover,
-  .gc-wand-block > .gc-wand-toggle:hover,
-  .gc-wand-block > .gc-wand-collapse:hover { opacity: 1; }
+  /* 镜像块伪装成 extension_container(display:contents)，子行直接继承酒馆原生菜单项的
+     padding/column-gap/字号/透明度/hover，间距与原生项完全一致，不再手动补齐。 */
+  .gc-wand-block { display: contents; }
+  .gc-wand-block[hidden] { display: none !important; }
+  /* 收拢块末尾的分隔线：与原生的 options-content hr 同款。 */
+  .gc-wand-sep { margin: 2px 5px; padding: 0; border: 0; border-top: 1px solid var(--SmartThemeBorderColor); background: none; }
   .gc-wand-toggle, .gc-wand-collapse { cursor: pointer; color: inherit; font-weight: inherit; }
   .gc-wand-toggle span, .gc-wand-collapse span { font-weight: inherit; }
+  .gc-wand-toggle .extensionsMenuExtensionButton,
+  .gc-wand-collapse .extensionsMenuExtensionButton { font-size: calc(var(--mainFontSize) * 1.1); }
   .gc-manage-group { display: grid; gap: 2px; margin-bottom: 10px; }
   .gc-manage-group .gc-check { padding: 3px 0; }
 

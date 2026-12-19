@@ -510,8 +510,8 @@ function triggerWandItem(item) {
   item.element.click();
 }
 
-function createWandRow(item, label) {
-  const iconClass = wandIconClass(item);
+function createWandRow(item, label, iconOverride) {
+  const iconClass = iconOverride || wandIconClass(item);
   if (item.source === "extensions") {
     const row = createElement("div", "list-group-item flex-container flexGap5 interactable");
     const icon = createElement("div", `fa-fw extensionsMenuExtensionButton ${iconClass || "fa-solid fa-box"}`);
@@ -545,7 +545,9 @@ function ensureWandBlocks() {
     if (!root) continue;
     let block = root.querySelector(`:scope > .gc-wand-block[data-gc-source="${source}"]`);
     if (!block) {
-      block = createElement("div", "gc-wand-block");
+      // 伪装成 extension_container：让子行匹配酒馆原生 #extensionsMenu>.extension_container>div
+      // 选择器，从而继承原生项的 padding/gap/字号/hover，间距与原生项完全一致。
+      block = createElement("div", "gc-wand-block extension_container");
       block.dataset.gcSource = source;
       root.prepend(block);
       renderWandBlock(source);
@@ -573,7 +575,7 @@ function renderWandBlock(source) {
   }
   block.hidden = false;
   if (!wandExpanded[source]) {
-    const toggle = createWandRow({ source, element: document.createElement("div") }, `更多按钮（${tucked.length}）`);
+    const toggle = createWandRow({ source, element: document.createElement("div") }, `更多按钮（${tucked.length}）`, "fa-solid fa-ellipsis");
     toggle.classList.add("gc-wand-toggle");
     toggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -583,6 +585,7 @@ function renderWandBlock(source) {
       refreshWandPosition();
     });
     block.append(toggle);
+    block.append(createElement("hr", "gc-wand-sep"));
     return;
   }
   for (const item of tucked) {
@@ -596,7 +599,7 @@ function renderWandBlock(source) {
     });
     block.append(mirror);
   }
-  const collapse = createWandRow({ source, element: document.createElement("div") }, "收入匣子");
+  const collapse = createWandRow({ source, element: document.createElement("div") }, "收入匣子", "fa-solid fa-ellipsis");
   collapse.classList.add("gc-wand-collapse");
   collapse.addEventListener("click", (event) => {
     event.preventDefault();
@@ -606,6 +609,7 @@ function renderWandBlock(source) {
     refreshWandPosition();
   });
   block.append(collapse);
+  block.append(createElement("hr", "gc-wand-sep"));
 }
 
 function watchWandMenus() {
