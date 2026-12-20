@@ -333,6 +333,20 @@
   .gc-small-number { width: 58px; }
   .gc-editor-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
   .gc-editor-tools button { margin: 0; padding: 3px 8px; font-size: .78em; }
+  .gc-batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 9px; }
+  .gc-batch-bar span { margin-left: auto; font-size: .75em; opacity: .65; }
+  .gc-batch-select { flex: none; }
+  .gc-batch-select input { width: 15px; height: 15px; }
+  .gc-automation-advanced { grid-column: 1 / -1; margin-top: 3px; }
+  .gc-automation-advanced > summary { font-size: .8em; cursor: pointer; opacity: .75; }
+  .gc-automation-advanced > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .gc-log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .gc-log-toolbar > span { min-width: 180px; flex: 1; font-size: .78em; opacity: .7; }
+  .gc-log-list { display: grid; max-height: 280px; overflow-y: auto; gap: 5px; margin-top: 8px; }
+  .gc-log-entry { padding: 7px 9px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; font-size: .76em; line-height: 1.5; }
+  .gc-log-entry strong { display: block; }
+  .gc-log-entry span, .gc-log-entry small { display: block; opacity: .7; overflow-wrap: anywhere; }
+  .gc-log-entry.is-error { border-color: var(--gc-danger); }
   .gc-editor-item[draggable="true"] { position: relative; }
   .gc-editor-item.gc-drag-over { outline: 1px dashed var(--SmartThemeEmColor); }
   .gc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -404,8 +418,9 @@
 
   @media (max-width: 560px) {
     .gc-settings-grid, .gc-skin-controls { grid-template-columns: 1fr; }
-    .gc-editor-fields, .gc-editor-fields.automation { grid-template-columns: 1fr; }
+    .gc-editor-fields, .gc-editor-fields.automation, .gc-automation-advanced > div { grid-template-columns: 1fr; }
     .gc-field.full { grid-column: auto; }
+    .gc-batch-bar span { width: 100%; margin-left: 0; }
     .gc-pin-button { max-width: 84px; }
     .gc-tab-grid { gap: 3px; }
     .gc-tab-button { flex-direction: column; gap: 2px; padding: 5px 2px; font-size: .75em; }
@@ -442,6 +457,13 @@
       <div class="gc-section-actions">
         <label class="gc-section-toggle"><input type="checkbox" data-setting="features.quickReplies"><span>启用</span></label>
       </div>
+    </div>
+    <div class="gc-batch-bar">
+      <button class="gc-button menu_button" type="button" data-batch-kind="quick" data-batch-action="select">全选当前列表</button>
+      <button class="gc-button menu_button" type="button" data-batch-kind="quick" data-batch-action="enable">启用</button>
+      <button class="gc-button menu_button" type="button" data-batch-kind="quick" data-batch-action="disable">停用</button>
+      <button class="gc-button menu_button" type="button" data-batch-kind="quick" data-batch-action="delete">删除</button>
+      <span id="gc-quick-batch-count">未选择</span>
     </div>
     <div class="gc-qr-tree">
       <div class="gc-qr-tree-head"><span>快捷回复</span><span>排序</span><span>一级</span><span>二级</span></div>
@@ -488,8 +510,24 @@
             <button class="menu_button" type="button" data-gc-auto-scope="character">当前角色</button>
           </div>
           <p class="gc-scope-note" id="gc-auto-scope-note"></p>
+          <div class="gc-batch-bar">
+            <button class="gc-button menu_button" type="button" data-batch-kind="auto" data-batch-action="select">全选当前列表</button>
+            <button class="gc-button menu_button" type="button" data-batch-kind="auto" data-batch-action="enable">启用</button>
+            <button class="gc-button menu_button" type="button" data-batch-kind="auto" data-batch-action="disable">停用</button>
+            <button class="gc-button menu_button" type="button" data-batch-kind="auto" data-batch-action="delete">删除</button>
+            <span id="gc-auto-batch-count">未选择</span>
+          </div>
           <div class="gc-editor-list" id="gc-auto-list"></div>
-          <p class="gc-card-note">楼层按整个聊天的绝对倍数计算；选择 10 层即在 10、20、30…触发，默认兼容 10–11、20–21 这样的相邻楼层。</p>
+          <p class="gc-card-note">生成前用于世界书或变量，生成后用于总结归档；文本模式追加到最近匹配楼层，斜杠指令则直接执行。随机、定时与空闲触发暂未开放。</p>
+          <details class="gc-advanced" id="gc-auto-log-panel">
+            <summary>指令执行记录与防失控</summary>
+            <div class="gc-log-toolbar">
+              <span id="gc-auto-safety">每个事件最多 3 条，每分钟最多 10 条。</span>
+              <button class="gc-button menu_button" type="button" data-gc-auto-unlock>解除保护</button>
+              <button class="gc-button menu_button" type="button" data-gc-auto-clear-logs>清空记录</button>
+            </div>
+            <div class="gc-log-list" id="gc-auto-logs"></div>
+          </details>
         </div>
       </details>
       <details class="gc-qr-group">
@@ -534,7 +572,7 @@
       <label class="gc-section-toggle"><input type="checkbox" data-setting="features.fab"><span>启用悬浮球</span></label>
     </div>
     <div class="gc-action-table" aria-label="悬浮按钮逐项处理">
-      <div class="gc-table-head"><span>按钮</span><span>收纳</span><span>移到 QR</span><span>隐藏</span></div>
+      <div class="gc-table-head"><span>按钮</span><span>收纳折叠</span><span>移到 QR</span><span>隐藏</span></div>
       <div id="gc-fab-manage"></div>
     </div>
     <p class="gc-card-note">勾选后放入右下角上方的胶囊；点击下方独立的「匣」球展开，再点对应图标即可执行。单独关闭悬浮球会放回收进球里的按钮。</p>
@@ -545,9 +583,8 @@
       <h2 id="gc-wand-title">魔法棒与原生工具</h2>
       <label class="gc-section-toggle"><input type="checkbox" data-setting="entries.wand"><span>启用菜单收拢</span></label>
     </div>
-    <p class="gc-card-note">拓展栏和原生工具栏都按按钮逐项选择；「收纳」可从「更多按钮」找回，「隐藏」则完全不显示。</p>
     <div class="gc-action-table" aria-label="菜单按钮逐项处理">
-      <div class="gc-table-head"><span>按钮</span><span>收纳</span><span>隐藏</span></div>
+      <div class="gc-table-head"><span>按钮</span><span>收纳折叠</span><span>隐藏</span></div>
       <div id="gc-wand-manage"></div>
     </div>
   </section>
@@ -593,5 +630,15 @@
     <p class="gc-card-note">参考性能检测的哑光细虚线风格，预览与真实悬浮入口共用同一套浅/深色变量；胶囊内仅显示缩放后的原图标。</p>
   </section>
 
+  <details class="gc-advanced" id="gc-data-panel">
+    <summary>配置导入、导出与迁移</summary>
+    <div class="gc-inline-form">
+      <button class="gc-button menu_button" type="button" data-gc-export>导出配置</button>
+      <button class="gc-button menu_button" type="button" data-gc-import>导入配置</button>
+      <button class="gc-button menu_button" type="button" data-gc-migrate>迁移旧配置</button>
+      <input id="gc-import-file" type="file" accept="application/json,.json" hidden>
+    </div>
+    <p class="gc-card-note">导出全部匣子设置，不包含聊天执行记录；导入可读取完整备份或旧版原始配置，并会覆盖当前配置。迁移会保留可识别数据并补齐当前字段。</p>
+  </details>
   <p id="gc-status" role="status">配置保存在酒馆扩展设置中。</p>
 </div>

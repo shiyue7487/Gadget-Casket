@@ -22,10 +22,10 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.29`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.30`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
-- 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存。原生 QR 默认全部合并，`qrBindings` 按 QR 组名绑定角色；魔法棒逐项使用 `wandTucked` / `wandHidden`，悬浮按钮逐项使用 `fabTucked` / `fabQr` / `fabHidden`，旧 `entries.mode` 只用于首次迁移。自有全局/角色回复在 `quickReplies`，自动指令在 `automations`，隐藏旧楼层配置在 `floorShortcut`。
-- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`。顶部依次为版本号/更新按钮与带大外框的五格导航「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」，选中项只使用当前主题强调色底色。快速回复页分开管理全局/角色回复，角色下拉默认当前卡，可编辑其它角色；QR 页分全局 QR、角色 QR、指令集、其他项目，原生 QR 自动折叠并默认合并，不再显示这两个旧开关。悬浮球与魔法棒均为逐项互斥表格，「收纳」可找回，「隐藏」无入口。
+- 配置：`extension_settings.gadgetCasket`，结构版本 `schemaVersion: 2`，通过 `saveSettingsDebounced()` 保存。原生 QR 默认全部合并，`qrBindings` 按 QR 组名绑定角色；魔法棒逐项使用 `wandTucked` / `wandHidden`，悬浮按钮逐项使用 `fabTucked` / `fabQr` / `fabHidden`，旧 `entries.mode` 只用于首次迁移。自有全局/角色回复在 `quickReplies`，自动指令在 `automations`，隐藏旧楼层配置在 `floorShortcut`。面板底部可导出/导入完整 JSON 备份或旧版原始配置并手动迁移；备份不包含聊天日志与角色一次性执行状态。快捷回复与指令集均支持勾选后批量启停、删除。
+- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`。顶部依次为版本号/更新按钮与带大外框的五格导航「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」，选中项只使用当前主题强调色底色。快速回复页分开管理全局/角色回复，角色下拉默认当前卡，可编辑其它角色；QR 页分全局 QR、角色 QR、指令集、其他项目，原生 QR 自动折叠并默认合并，不再显示这两个旧开关。悬浮球与魔法棒均为逐项互斥表格，表头为「收纳折叠」（可找回）与「隐藏」（无入口）；魔法棒列表只采用可见文本或 title/aria-label，空预留容器与内部 ID 不作为按钮名显示。
 - 总开关与三个分开关：`enabled`（默认 true）控制整体启停，入口是抽屉标题左侧的方框 `#gc-master-toggle`（`input[type=checkbox]`，在 `ensureExtensionControls` 里生成，点击时 `stopPropagation` 防止连带展开/收起抽屉）；`features.quickReplies` / `features.tuck` / `features.fab` 分别放在快速回复、QR、悬浮球页；`features.tuck` 是 QR / 悬浮球 / 魔法棒共享的收拢总开关。总关时隐藏自有 UI、释放全部 `.gc-wand-tucked` / `.gc-qr-tucked` / `.gc-fab-tucked`、停用自动指令和图像增强，三个分开关禁用但配置保留；单独关 `fab` 时，模式为收拢到悬浮球的第三方按钮必须恢复原生显示，避免入口丢失。同步设置控件时必须限定 `#gc-panel [data-setting]`，不能用全局选择器（`enabled` 会与其它扩展冲突）。
 - 右下角入口展开时，收拢的第三方悬浮按钮位于上方的竖向胶囊 `#gc-fab-capsule` 内；万物匣子自己的圆球 `#gc-fab` 独立位于胶囊下方，两者通过 `right: calc(18px + var(--gc-fab-size) / 2); transform: translateX(50%)` 保证所有尺寸与 DPR 下严格居中对齐、间距 10px。视觉模仿性能检测的哑光细虚线风格：深色为 `rgb(30 33 48 / var(--gc-fab-opacity))` + 柔紫边/虚线/图标 `#b7a6d6`，浅色为暖奶白 `rgb(249 245 238 / var(--gc-fab-opacity))` + 藕粉边/虚线/图标 `#8f6789`，支持 `fabStyle.theme`（`auto` 跟随酒馆主题 / `light` / `dark`）。收起时只显示「匣」球，胶囊无背景、边框、padding 或模糊；展开后胶囊使用 `::after` 绘制 `inset: 3px` 内虚线框，内部按钮仅保留原图标，四周透明，不加灰色球底、圆形边框、磨砂、阴影或高光，图标颜色继承 `--gc-fab-ink`，图片图标裁圆显示。单图标时胶囊为正圆，多图标时略收紧行高（`0.84 × --gc-fab-size`）。`--gc-fab-size` 控制匣球与胶囊小球的统一尺寸；球内为内联 SVG 线框匣子图标（`stroke-width="2"`）。皮肤预览同步展示上方胶囊与下方独立匣球。酒馆的 `body.no-blur *` 会清空模糊，匣球与胶囊用 `!important` 保留轻磨砂。
 - 其它扩展悬浮按钮按 key 逐项处理：`fabTucked` 收进右下角胶囊、`fabQr` 移到卡面 QR 匣子、`fabHidden` 彻底隐藏；同一 key 只能在一个数组中，再点已选项恢复原生位置。旧版 `entries.mode=qr/hidden` 会把旧 `fabTucked` 全量迁移到对应新数组，随后逐项管理。
@@ -33,7 +33,7 @@
 - **防 MutationObserver 反馈循环**：`applyFabTuck`/`applyQrTuck` 只在状态确实变化时才增删 class（不再「先全删再加」），`ensureSendBar` 用签名判断是否需要重建 pin 按钮；否则每次 `scheduleSync` 都会改 DOM 触发自身 observer 死循环，主线程被打满、点击胶囊延迟数百毫秒。`renderFabTray` 打开胶囊时用缓存 `fabRecords()` 而非强制重扫，点击处理约 1~2ms。胶囊使用 `contain: layout style` 隔离布局；展开不使用动画，不缩放匣球。
 - **魔法棒镜像块间距**：`.gc-wand-block` 必须带 `extension_container` 类（该基类是 `display:contents`），子行才能匹配酒馆原生选择器 `#extensionsMenu>.extension_container>div`，从而继承原生项的 padding/column-gap/字号/透明度/hover——这是间距与原生项一致的关键；不要再手动补 padding（会与原生叠加）。块分隔线用显式 `<hr class="gc-wand-sep">`（`display:contents` 元素上的伪元素不渲染）。收拢入口「更多按钮（N）」与「收入匣子」的图标用 `fa-solid fa-ellipsis`（三个点），通过 `createWandRow(item, label, iconOverride)` 第三参数注入；镜像项保留各自原图标。
 - **实测 DOM 变更开销**（2026-12-20，本机 SillyTavern 1.18.0，临时打点后已还原）：300 节点批量插入约 1.0~1.7ms；`domObserver` 回调约 0.00~0.10ms（300 次变更合并为 1 次回调）；全量悬浮按钮扫描（`fabRecords` 的 `getComputedStyle` 遍历）约 11.6ms / 4749 个元素，但有 300ms 防抖 + `fabCache` 缓存，不在消息流每帧执行。结论：常规聊天几乎无额外开销，最贵的全量扫描被防抖挡住。
-- 自动指令执行记录：当前聊天 `chat_metadata.gadgetCasket.automationRuns`，通过 `saveMetadataDebounced()` 保存。楼层使用整个聊天的 1 基绝对序号；倍数楼层与相邻下一层共用执行 key，避免 10–11 重复执行。
+- 自动指令状态保存在当前聊天 `chat_metadata.gadgetCasket`：`automationRuns` 去重、`automationLastRuns` 冷却、`automationLogs` 最近 100 条日志、`automationWindow` 频率窗口与 `automationLock` 防失控锁；角色一次性状态在 `extension_settings.gadgetCasket.automationCharacterRuns`。楼层使用整个聊天的 1 基绝对序号；倍数楼层与相邻下一层共用执行 key，避免 10–11 重复执行。每个事件最多执行 3 条，每分钟最多 10 条，超限锁当前聊天并需手动解除；运行锁从异步条件计算起拦截重入。
 - 角色专属配置键：角色 `avatar` 文件名；监听 `CHARACTER_RENAMED` 迁移
 - 远端仓库：`https://github.com/shiyue7487/Gadget-Casket`（`origin`，当前只有 `dev` 分支；`main` 等用户要求转正时再建）
 
@@ -44,11 +44,11 @@
 - 扩展菜单项多为 `div`，真正的点击监听挂在内部的 `.list-group-item` 上（如 `#send_picture`、`#token_counter`、`#ttsExtensionMenuItem`、`#translate_chat` 都是 `list-group-item flex-container flexGap5`，**不一定带 `interactable`**）。镜像点击必须向内找：`.list-group-item.interactable` → `.list-group-item` → `.interactable` → 容器本身；只命中容器会导致事件不向下传播、点了没反应。镜像行在 `.gc-wand-block` 里匹配不到原生菜单项的 padding/column-gap 选择器，须显式补 `padding: 5px`、`column-gap: 10px`、`align-items: baseline`、`opacity:0.5 + hover:1`，否则「更多按钮」展开后挤在一起。扩展项必须派发完整指针序列（pointerdown → mousedown → pointerup → mouseup → click），只发 `click` 对监听 pointerdown 的扩展无效。
 - 原生 QR 默认全部合并到发送键左侧的卡面匣子，通过 `quickReplyApi` 公开配置与 `qr.execute` 执行，不修改 QR 源码。`qrBindings[setName]` 可绑定单张角色卡；角色配置首次出现时自动绑定当前卡，显式空字符串表示用户解绑，不能再次自动绑回。角色改名时同步迁移绑定。
 - 原生 QR 按钮自动折叠是默认行为（`qrBar.focusOnly=true`），不再提供开关。`<body>` 使用 `gc-qr-focus-only`，仅输入区 `focus-within` 时展开原生 QR 条，继续保留主题冲突所需的 `!important` 规则。
-- 自定义快捷输入分全局/角色数组，角色下拉默认当前卡；新增、编辑、删除与上下排序都以编辑器卡片的 scope/avatar 为准。勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现。文本支持真实换行和 `{{cursor}}` 标记，填入输入框后通过 `setSelectionRange` 定位光标。
+- 自定义快捷输入分全局/角色数组，角色下拉默认当前卡；新增、编辑、删除、勾选批量启停/删除与上下排序都以编辑器卡片的 scope/avatar 为准。勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现。文本支持真实换行和 `{{cursor}}` 标记；`writeMode` 支持替换原文（旧配置默认）、插入当前光标位置、原文末尾、原文开头，填入后通过 `setSelectionRange` 定位光标。
 - 酒馆助手写入的原生 QR 与原生 QR 通过同一套 API 枚举收纳；未暴露 API 的扩展快捷输入不做收纳。
 - 自有快捷输入支持：填入输入框、发送并生成、仅写入楼层、执行斜杠指令。
 - `/gc-hide`、`/gc-unhide` 支持单楼层、范围、`last:N`、`all`；编号从 0 开始。隐藏不是删除。卡面匣子另有「隐藏旧楼层」快捷项，默认直接保留最近 `floorShortcut.keep` 层；`editBefore=true` 时先弹出从 1 开始编号的范围确认。
-- 自动指令只监听 `MESSAGE_SENT` / `MESSAGE_RECEIVED`。条件为绝对楼层倍数、用户输入含/不含关键词、AI 回复含/不含关键词；关键词不区分大小写。楼层倍数默认允许相邻下一层补触发，`automationRuns` 对楼层段和消息去重，并保留运行锁防止自触发循环。
+- 自动项目分为「执行斜杠指令」与「追加到最近用户/AI 楼层」三种互斥执行方式；文本追加只发 `MESSAGE_UPDATED`，不新建楼层、不发 `MESSAGE_SENT/RECEIVED`。触发器包括绝对楼层倍数、用户/AI 关键词与正则、生成前（`GENERATION_AFTER_COMMANDS`，排除 dryRun/quiet/swipe/continue/impersonate）、生成后（`MESSAGE_RECEIVED`）、未隐藏上下文楼层/Token 阈值；可叠加聊天或角色一次性、跳过 N 层冷却及聊天/全局变量等于/包含/大于条件。随机、定时、空闲触发暂未开放。Token 用 `getTokenCountAsync` 计算未隐藏聊天正文，不等于最终完整提示词。
 - 高清头像和保色默认关闭。保色只补偿祖先上明确检测到的 `invert + hue-rotate(180deg)`，不承诺适配任意复合滤镜。
 - 高清头像替换出的原图 URL 必须带 `?file=<文件名>` 参数：酒馆原生 `.mes .avatar` 点击处理器用 `src.substring(src.lastIndexOf('=') + 1)` 取文件名，没有 `=` 会拼出死链导致点开头像失败。
 - 收起的悬浮按钮从胶囊小球执行时，必须转发完整指针序列（复用 `simulatePointerClick`）到原按钮，单发 `click()` 对监听 pointerdown 的扩展无效。胶囊小球图标克隆原按钮的 `img`/`svg`，无则取文字首字。悬浮按钮多为延迟注入，初始化后 1.5s / 4s 各重扫一次并随 DOM 变化 `applyFabTuck()`。
@@ -98,3 +98,4 @@
 - 万物匣子 Gadget-Casket（2026-12-20）：按用户要求把总开关从面板顶部那行挪到抽屉标题左侧，只保留一个 16px 方框 `#gc-master-toggle`，点方框即时启停且不会连带展开/收起抽屉；面板内同步提示。版本 dev.27；本机 SillyTavern 1.18.0 实测方框在「万物匣子 · 测试版」左侧（间距 8px），点击后 13 个收拢项释放、悬浮球隐藏、三个分开关禁用，再点全部恢复且抽屉保持展开，控制台无本扩展异常。
 - 万物匣子 Gadget-Casket（2026-12-20）：参照酒馆助手顶部图标分页，把设置改为五格按钮「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」；QR 页独立放原生 QR 收拢与聚焦展开，悬浮球页放第三方悬浮按钮处理与悬浮球启停，魔法棒页合并原生工具和扩展菜单，皮肤页集中 UI 主题、按钮样式和预览；自动化与实用工具继续折叠保留。版本 dev.28；本机 SillyTavern 1.18.0 实测五格每次只显示对应页、当前页高亮，QR 聚焦开关、悬浮球释放/恢复、魔法棒 12 项收拢/恢复、皮肤主题切换均正常，最终原设置全部恢复。
 - 万物匣子 Gadget-Casket（2026-12-20）：设置顶部加入版本号/更新按钮与 boxed 五格导航，修正选中主题底色优先级；快速回复完成全局/角色双列表、角色下拉、上下排序、换行和 `{{cursor}}` 光标定位；原生 QR 默认接合并支持单卡绑定；悬浮球/魔法棒改逐项互斥表格；自动指令改绝对楼层、相邻段去重及用户/AI 关键词条件；卡面匣子加入隐藏旧楼层快捷项。版本 dev.29；本机 SillyTavern 1.18.0 实测排序与角色新增/编辑/删除、真实光标位置、QR 绑定/解绑、表格互斥与恢复、版本重载持久化、隐藏旧楼层无楼层可改时的安全路径，并通过内存测试核对旧配置迁移与 10–11 楼去重。测试项及输入草稿均已清理；更新按钮未实际点击（避免更新覆盖本地文件），自动指令未做真实 AI 生成的端到端测试。
+- 万物匣子 Gadget-Casket（2026-12-20）：新增配置导入/导出/迁移、快捷回复与指令集批量启停/删除、四种输入写入方式；自动项目新增生成前/后、正则、上下文楼层/Token、聊天/角色一次性、冷却和变量条件，支持执行斜杠指令或追加最近用户/AI 楼层，并加入每聊天日志、每事件 3 条/每分钟 10 条频率锁与手动解除。魔法棒表头改「收纳折叠」并移除提示，空 `screen_share_wand_container` 等预留容器不再显示内部 ID。版本 dev.30；JS 语法、差异检查与内存回归通过，本机 SillyTavern 1.18.0 浏览器实测真实工具栏名称、四种写入及光标、批量操作、触发器字段切换、导出→导入回读和测试数据恢复，控制台无本扩展错误。未调用真实 AI 生成，生成前后事件未做端到端生成验证。

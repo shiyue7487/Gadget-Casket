@@ -8,7 +8,9 @@ import {
   getCurrentChatId,
   getRequestHeaders,
   saveSettingsDebounced,
+  saveChatConditional,
   sendMessageAsUser,
+  updateMessageBlock,
 } from "/script.js";
 import { extension_settings, extensionTypes, saveMetadataDebounced } from "/scripts/extensions.js";
 import { executeSlashCommandsWithOptions } from "/scripts/slash-commands.js";
@@ -16,6 +18,8 @@ import { SlashCommandParser } from "/scripts/slash-commands/SlashCommandParser.j
 import { SlashCommand } from "/scripts/slash-commands/SlashCommand.js";
 import { ARGUMENT_TYPE, SlashCommandArgument } from "/scripts/slash-commands/SlashCommandArgument.js";
 import { hideChatMessageRange } from "/scripts/chats.js";
+import { evalBoolean, getGlobalVariable, getLocalVariable } from "/scripts/variables.js";
+import { getTokenCountAsync } from "/scripts/tokenizers.js";
 
 const DISPLAY_NAME = "万物匣子";
 const EXTENSION_ID = "third-party/Gadget-Casket";
@@ -26,6 +30,28 @@ const ACTIONS = {
   quiet: "仅写入楼层",
   command: "执行指令",
 };
+const WRITE_MODES = {
+  replace: "替换原文",
+  cursor: "插入当前光标位置",
+  end: "写到原文末尾",
+  start: "写到原文开头",
+};
+const AUTOMATION_OPERATIONS = {
+  command: "执行斜杠指令",
+  userText: "追加到最近用户楼层",
+  aiText: "追加到最近 AI 楼层",
+};
+const AUTOMATION_ONCE = {
+  none: "按条件重复触发",
+  chat: "每个聊天仅一次",
+  character: "每个角色仅一次",
+};
+const VARIABLE_OPERATORS = {
+  equals: "等于",
+  contains: "包含",
+  greater: "大于",
+};
+const AUTOMATION_LIMITS = { perEvent: 3, perMinute: 10, logs: 100, runs: 500 };
 const BUILTIN_QUICK = [
   { id: "builtin-heart", label: "心声", content: "请用第一人称补充角色此刻的内心独白，只写心声，不要直接说出口。", action: "send" },
   { id: "builtin-dialogue", label: "对话", content: "请继续当前场景中的角色对话，保持角色性格与上下文一致。", action: "send" },
@@ -36,8 +62,15 @@ const AUTOMATION_TRIGGERS = {
   userMissing: "用户输入不含关键词",
   aiContains: "AI 回复含关键词",
   aiMissing: "AI 回复不含关键词",
+  userRegex: "用户输入正则匹配",
+  aiRegex: "AI 回复正则匹配",
+  beforeGenerate: "生成前（组装提示词前）",
+  afterGenerate: "生成后（收到 AI 回复）",
+  chatFloors: "上下文楼层达到",
+  chatTokens: "上下文 Token 达到",
 };
 const DEFAULT_SETTINGS = {
+  schemaVersion: 2,
   enabled: true,
   features: { quickReplies: true, tuck: true, fab: true },
   entries: { wand: true, qr: true, fab: true, mode: "fab" },
@@ -52,6 +85,7 @@ const DEFAULT_SETTINGS = {
   fabStyle: { autoSize: true, opacity: 88, blur: 8, theme: "auto" },
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
+  automationCharacterRuns: {},
   appearance: { hdAvatar: false, preserveColor: false },
   qrBar: { focusOnly: true },
   floorShortcut: { keep: 15, editBefore: false },
@@ -69,6 +103,8 @@ let syncFrame = 0;
 let imageFrame = 0;
 let automationRunning = false;
 let lastFloorToken = "";
+let generationSequence = 0;
+const batchSelections = { quick: new Set(), auto: new Set() };
 
 const byId = (id) => document.getElementById(id);
 const asObject = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -82,6 +118,7 @@ function normalizeQuick(item) {
     label: String(source.label || "未命名快捷输入"),
     content: String(source.content ?? ""),
     action: Object.hasOwn(ACTIONS, source.action) ? source.action : "fill",
+    writeMode: Object.hasOwn(WRITE_MODES, source.writeMode) ? source.writeMode : "replace",
     showOnBar: source.showOnBar !== false,
     enabled: source.enabled !== false,
   };
@@ -95,9 +132,17 @@ function normalizeAutomation(item) {
     every: Math.max(1, Math.floor(Number(source.every) || 3)),
     command: String(source.command ?? ""),
     countMode: source.countMode === "all" ? "all" : "ai",
+    operation: Object.hasOwn(AUTOMATION_OPERATIONS, source.operation) ? source.operation : "command",
     trigger: Object.hasOwn(AUTOMATION_TRIGGERS, source.trigger) ? source.trigger : "floor",
     keyword: String(source.keyword ?? ""),
+    threshold: Math.max(1, Math.floor(Number(source.threshold) || 10)),
     adjacent: source.adjacent !== false,
+    once: Object.hasOwn(AUTOMATION_ONCE, source.once) ? source.once : "none",
+    cooldown: Math.min(10000, Math.max(0, Math.floor(Number(source.cooldown) || 0))),
+    variableScope: source.variableScope === "global" ? "global" : "local",
+    variableName: String(source.variableName ?? ""),
+    variableOperator: Object.hasOwn(VARIABLE_OPERATORS, source.variableOperator) ? source.variableOperator : "equals",
+    variableValue: String(source.variableValue ?? ""),
     enabled: source.enabled === true,
   };
 }
@@ -135,6 +180,7 @@ function normalizeSettings(value) {
     }
   }
   return {
+    schemaVersion: DEFAULT_SETTINGS.schemaVersion,
     enabled: source.enabled !== false,
     features: {
       quickReplies: source.features?.quickReplies !== false,
@@ -159,6 +205,7 @@ function normalizeSettings(value) {
       global: Array.isArray(source.automations?.global) ? source.automations.global.map(normalizeAutomation) : [],
       characters: normalizeCharacterMap(source.automations?.characters, normalizeAutomation),
     },
+    automationCharacterRuns: Object.fromEntries(Object.entries(asObject(source.automationCharacterRuns)).filter(([, ran]) => ran === true)),
     fabMiniSize: (() => {
       const raw = Number(source.fabMiniSize);
       if (!raw || raw < 24) return DEFAULT_SETTINGS.fabMiniSize;
@@ -263,6 +310,30 @@ function createInput(field, value, placeholder = "") {
   input.placeholder = placeholder;
   input.dataset.field = field;
   input.spellcheck = false;
+  return input;
+}
+
+function createSelect(field, choices, selected) {
+  const select = createElement("select", "gc-select text_pole");
+  select.dataset.field = field;
+  for (const [value, text] of Object.entries(choices)) {
+    const option = createElement("option", "", text);
+    option.value = value;
+    option.selected = value === selected;
+    select.append(option);
+  }
+  return select;
+}
+
+function createNumberInput(field, value, min = 1, max = 10000) {
+  const input = document.createElement("input");
+  input.className = "gc-input text_pole";
+  input.type = "number";
+  input.min = String(min);
+  input.max = String(max);
+  input.step = "1";
+  input.value = String(value);
+  input.dataset.field = field;
   return input;
 }
 
@@ -520,19 +591,29 @@ const WAND_SOURCES = {
   },
 };
 
+function wandItemLabel(element) {
+  const visibleText = cleanText(element.textContent);
+  if (visibleText) return visibleText;
+  const labelled = [element, ...element.querySelectorAll("[title], [aria-label], [alt]")]
+    .find((node) => cleanText(node.getAttribute("title") || node.getAttribute("aria-label") || node.getAttribute("alt")));
+  if (!labelled) return "";
+  return cleanText(labelled.getAttribute("title") || labelled.getAttribute("aria-label") || labelled.getAttribute("alt"));
+}
+
 function wandSourceItems(source) {
   const root = WAND_SOURCES[source]?.root();
   if (!root) return [];
   return [...root.querySelectorAll(WAND_SOURCES[source].selector)]
-    .filter((element) => !element.classList.contains("gc-wand-block") && (cleanText(element.textContent) || element.id));
+    .filter((element) => !element.classList.contains("gc-wand-block") && wandItemLabel(element));
 }
 
 function wandItemList() {
   const list = [];
   for (const [source, config] of Object.entries(WAND_SOURCES)) {
     for (const element of wandSourceItems(source)) {
-      const key = `${config.prefix}${element.id || cleanText(element.textContent)}`;
-      list.push({ source, element, key, label: cleanText(element.textContent) || element.id || "菜单项" });
+      const label = wandItemLabel(element);
+      const key = `${config.prefix}${element.id || label}`;
+      list.push({ source, element, key, label });
     }
   }
   return list;
@@ -1005,11 +1086,25 @@ async function executeCustomQuick(entry) {
 
   const textarea = byId("send_textarea");
   if (!textarea) throw new Error("找不到酒馆输入框");
-  textarea.value = text;
+  const previous = textarea.value;
+  const selectionStart = textarea.selectionStart ?? previous.length;
+  const selectionEnd = textarea.selectionEnd ?? selectionStart;
+  let nextValue = text;
+  let nextCursor = cursor;
+  if (entry.writeMode === "cursor") {
+    nextValue = previous.slice(0, selectionStart) + text + previous.slice(selectionEnd);
+    nextCursor = selectionStart + cursor;
+  } else if (entry.writeMode === "end") {
+    nextValue = previous + text;
+    nextCursor = previous.length + cursor;
+  } else if (entry.writeMode === "start") {
+    nextValue = text + previous;
+  }
+  textarea.value = nextValue;
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
   textarea.dispatchEvent(new Event("change", { bubbles: true }));
   textarea.focus();
-  if (entry.action === "fill") textarea.setSelectionRange(cursor, cursor);
+  if (entry.action === "fill") textarea.setSelectionRange(nextCursor, nextCursor);
 
   if (entry.action === "send") {
     const sendButton = byId("send_but");
@@ -1097,7 +1192,7 @@ function registerFloorCommands() {
   }
 }
 
-// ---------- 间隔发送指令 ----------
+// ---------- 自动指令与文本注入 ----------
 
 function activeAutomations() {
   const avatar = currentAvatar();
@@ -1107,64 +1202,220 @@ function activeAutomations() {
   ].filter((item) => item.enabled && item.command.trim());
 }
 
-function automationDueKey(item, kind, messageIndex) {
-  const floor = messageIndex + 1;
+function automationRegex(source) {
+  const literal = source.match(/^\/([\s\S]+)\/([a-z]*)$/i);
+  if (literal) return new RegExp(literal[1], literal[2].replace(/[gy]/g, ""));
+  return new RegExp(source, "i");
+}
+
+function automationVariableMatches(item) {
+  const name = item.variableName.trim();
+  if (!name) return true;
+  const actual = item.variableScope === "global" ? getGlobalVariable(name) : getLocalVariable(name);
+  const rawExpected = item.variableValue;
+  const expected = rawExpected.trim() !== "" && Number.isFinite(Number(rawExpected)) ? Number(rawExpected) : rawExpected;
+  const rule = item.variableOperator === "contains" ? "in" : item.variableOperator === "greater" ? "gt" : "eq";
+  return evalBoolean(rule, actual, expected);
+}
+
+function automationPrimaryMatches(item, context) {
+  const { kind, messageIndex, floor, tokenCount } = context;
+  const isMessage = kind === "sent" || kind === "received";
+  if (item.trigger === "beforeGenerate") return kind === "before";
+  if (item.trigger === "afterGenerate") return kind === "received";
+  if (item.trigger === "chatFloors") return isMessage && chat.length >= item.threshold;
+  if (item.trigger === "chatTokens") return isMessage && tokenCount >= item.threshold;
+  if (!isMessage) return false;
+
   if (item.trigger === "floor") {
     const remainder = floor % item.every;
-    const isExact = remainder === 0;
-    const isAdjacent = item.adjacent && remainder === 1 && floor > 1;
-    if (!isExact && !isAdjacent) return "";
-    const segment = isExact ? floor : floor - 1;
-    return `${item.id}:floor:${segment}`;
+    return remainder === 0 || (item.adjacent && remainder === 1 && floor > 1);
   }
 
-  const isUser = item.trigger === "userContains" || item.trigger === "userMissing";
-  if ((isUser && kind !== "sent") || (!isUser && kind !== "received")) return "";
+  const isUser = item.trigger.startsWith("user");
+  if ((isUser && kind !== "sent") || (!isUser && kind !== "received")) return false;
+  const message = chat[messageIndex];
+  if (!message) return false;
+  const text = String(message.mes || "");
+  if (item.trigger === "userRegex" || item.trigger === "aiRegex") {
+    if (!item.keyword.trim()) return false;
+    return automationRegex(item.keyword.trim()).test(text);
+  }
+
   const keyword = item.keyword.trim().toLocaleLowerCase();
-  if (!keyword || !chat[messageIndex]) return "";
-  const contains = String(chat[messageIndex].mes || "").toLocaleLowerCase().includes(keyword);
-  const matches = item.trigger.endsWith("Contains") ? contains : !contains;
-  return matches ? `${item.id}:message:${kind}:${messageIndex}` : "";
+  if (!keyword) return false;
+  const contains = text.toLocaleLowerCase().includes(keyword);
+  return item.trigger.endsWith("Contains") ? contains : !contains;
+}
+
+function automationDueKey(item, context) {
+  if (item.once === "chat") return `${item.id}:once:chat`;
+  if (item.trigger === "floor") {
+    const segment = context.floor % item.every === 0 ? context.floor : context.floor - 1;
+    return `${item.id}:floor:${segment}`;
+  }
+  return `${item.id}:event:${context.eventId}`;
+}
+
+function recordAutomationLog(state, item, context, status, detail) {
+  const logs = state.automationLogs ||= [];
+  logs.push({
+    time: Date.now(),
+    itemId: item.id,
+    label: item.label,
+    trigger: AUTOMATION_TRIGGERS[item.trigger] || item.trigger,
+    operation: AUTOMATION_OPERATIONS[item.operation] || item.operation,
+    floor: context.floor,
+    status,
+    detail: String(detail || ""),
+    content: String(item.command || "").slice(0, 180),
+  });
+  if (logs.length > AUTOMATION_LIMITS.logs) logs.splice(0, logs.length - AUTOMATION_LIMITS.logs);
+}
+
+function trimAutomationRuns(runs) {
+  const keys = Object.keys(runs);
+  if (keys.length <= AUTOMATION_LIMITS.runs) return;
+  let remaining = keys.length - AUTOMATION_LIMITS.runs;
+  for (const key of keys) {
+    if (key.includes(":once:")) continue;
+    delete runs[key];
+    remaining--;
+    if (remaining <= 0) break;
+  }
+}
+
+async function executeAutomation(item) {
+  if (item.operation === "command") {
+    if (!item.command.trim().startsWith("/")) throw new Error("斜杠指令模式必须以 / 开头");
+    const result = await executeSlashCommandsWithOptions(item.command, {
+      handleParserErrors: false,
+      handleExecutionErrors: false,
+    });
+    if (result?.isError) throw new Error(result.errorMessage || "指令执行失败");
+    if (result?.isAborted) throw new Error(result.abortReason || "指令已中止");
+    return result?.pipe ? `执行成功，返回：${String(result.pipe).slice(0, 120)}` : "指令执行成功";
+  }
+
+  const wantUser = item.operation === "userText";
+  let targetIndex = -1;
+  for (let index = chat.length - 1; index >= 0; index--) {
+    const message = chat[index];
+    if (!message || message.is_system || Boolean(message.is_user) !== wantUser) continue;
+    targetIndex = index;
+    break;
+  }
+  if (targetIndex < 0) throw new Error(`找不到可追加的${wantUser ? "用户" : "AI"}楼层`);
+  const message = chat[targetIndex];
+  message.mes = message.mes ? `${message.mes}\n\n${item.command}` : item.command;
+  updateMessageBlock(targetIndex, message);
+  await saveChatConditional();
+  // 只广播内容更新，不发 MESSAGE_SENT/RECEIVED，避免文本注入再次触发本扩展。
+  await eventSource.emit(event_types.MESSAGE_UPDATED, targetIndex);
+  return `已追加到第 ${targetIndex + 1} 层（${wantUser ? "用户" : "AI"}）`;
 }
 
 async function handleFloorEvent(kind, messageId) {
-  if (!isEnabled()) return;
+  if (!isEnabled() || automationRunning) return;
   const messageIndex = Number.isInteger(messageId) ? messageId : chat.length - 1;
-  if (messageIndex < 0) return;
+  if (kind !== "before" && messageIndex < 0) return;
   const chatId = getCurrentChatId() || "none";
-  const token = `${chatId}:${kind}:${messageIndex}`;
-  if (token === lastFloorToken || automationRunning) return;
+  const eventId = kind === "before" ? `before:${++generationSequence}` : `${kind}:${messageIndex}`;
+  const token = `${chatId}:${eventId}`;
+  if (token === lastFloorToken) return;
   lastFloorToken = token;
 
   const items = activeAutomations();
   if (!items.length) return;
   const state = chat_metadata.gadgetCasket ||= {};
-  // 记录已经执行的楼层段/消息，10 与 11 楼只会执行一次，也不会因重复事件重发。
+  if (state.automationLock) return;
   const runs = state.automationRuns ||= {};
+  const lastRuns = state.automationLastRuns ||= {};
+  const context = {
+    kind,
+    messageIndex,
+    floor: kind === "before" ? chat.length : messageIndex + 1,
+    eventId,
+    tokenCount: 0,
+  };
   const due = [];
-  for (const item of items) {
-    const key = automationDueKey(item, kind, messageIndex);
-    if (!key || runs[key]) continue;
-    runs[key] = true;
-    due.push(item);
-  }
-  if (!due.length) return;
-  saveMetadataDebounced();
+  let settingsChanged = false;
+  let tokenCountPromise = null;
 
-  // 指令可能继续写入楼层；运行期间的事件不再处理，避免自触发循环。
+  // 从异步条件计算开始就锁定执行链，运行期间的新事件全部忽略。
   automationRunning = true;
   try {
-    for (const item of due) {
+    for (const item of items) {
       try {
-        if (!item.command.trim().startsWith("/")) throw new Error("自动指令必须以 / 开头");
-        await executeSlashCommandsWithOptions(item.command);
-        setStatus(`已执行自动指令「${item.label}」。`);
+        if (item.trigger === "chatTokens") {
+          tokenCountPromise ||= getTokenCountAsync(chat.filter((message) => !message.is_system).map((message) => String(message.mes || "")).join("\n"), 0);
+          context.tokenCount = await tokenCountPromise;
+        }
+        if (!automationPrimaryMatches(item, context) || !automationVariableMatches(item)) continue;
+        if (item.once === "character") {
+          const avatar = currentAvatar();
+          if (!avatar || settings.automationCharacterRuns[`${avatar}|${item.id}`]) continue;
+        }
+        const lastFloor = lastRuns[item.id];
+        if (item.cooldown > 0 && Number.isFinite(lastFloor) && context.floor >= lastFloor && context.floor - lastFloor <= item.cooldown) continue;
+        const key = automationDueKey(item, context);
+        if (runs[key]) continue;
+        due.push({ item, key });
       } catch (error) {
+        item.enabled = false;
+        settingsChanged = true;
+        recordAutomationLog(state, item, context, "error", `条件错误，已自动停用：${error.message || error}`);
+      }
+    }
+
+    const excess = due.splice(AUTOMATION_LIMITS.perEvent);
+    for (const entry of excess) {
+      recordAutomationLog(state, entry.item, context, "blocked", `超过每个事件 ${AUTOMATION_LIMITS.perEvent} 条上限，本次未执行`);
+    }
+
+    for (const entry of due) {
+      const { item, key } = entry;
+      const now = Date.now();
+      if (!state.automationWindow || now - state.automationWindow.start >= 60000) {
+        state.automationWindow = { start: now, count: 0 };
+      }
+      if (state.automationWindow.count >= AUTOMATION_LIMITS.perMinute) {
+        state.automationLock = { time: now, reason: `一分钟内达到 ${AUTOMATION_LIMITS.perMinute} 条执行上限` };
+        recordAutomationLog(state, item, context, "blocked", "触发频率保护，自动指令已锁定；请检查条件后手动解除");
+        setStatus("自动指令触发过于频繁，已启动防失控保护。", true);
+        globalThis.toastr?.warning?.("自动指令已锁定，请在执行记录中检查并解除保护", DISPLAY_NAME);
+        break;
+      }
+
+      state.automationWindow.count++;
+      runs[key] = true;
+      lastRuns[item.id] = context.floor;
+      if (item.once === "character") {
+        settings.automationCharacterRuns[`${currentAvatar()}|${item.id}`] = true;
+        settingsChanged = true;
+      }
+      trimAutomationRuns(runs);
+      saveMetadataDebounced();
+
+      try {
+        const detail = await executeAutomation(item);
+        recordAutomationLog(state, item, context, "success", detail);
+        setStatus(`已执行「${item.label}」。`);
+      } catch (error) {
+        recordAutomationLog(state, item, context, "error", error.message || String(error));
         reportError(error, `自动指令「${item.label}」执行失败`);
+      }
+      if ((getCurrentChatId() || "none") !== chatId) {
+        setStatus("聊天已切换，已停止本次事件的剩余自动指令。", true);
+        break;
       }
     }
   } finally {
     automationRunning = false;
+    if (settingsChanged) saveSettings();
+    saveMetadataDebounced();
+    renderAutomationLogs();
+    if (settingsChanged && byId("gc-auto-list")?.children.length) renderAutomationList();
   }
 }
 
@@ -1183,6 +1434,12 @@ function migrateCharacterSettings(oldAvatar, newAvatar) {
   for (const [name, avatar] of Object.entries(settings.qrBindings)) {
     if (avatar !== oldAvatar) continue;
     settings.qrBindings[name] = newAvatar;
+    changed = true;
+  }
+  for (const [key, ran] of Object.entries(settings.automationCharacterRuns)) {
+    if (!ran || !key.startsWith(`${oldAvatar}|`)) continue;
+    settings.automationCharacterRuns[`${newAvatar}|${key.slice(oldAvatar.length + 1)}`] = true;
+    delete settings.automationCharacterRuns[key];
     changed = true;
   }
   if (selectedQuickAvatar === oldAvatar) selectedQuickAvatar = newAvatar;
@@ -1345,6 +1602,85 @@ function createEditorTool(label, insertText, title) {
   return button;
 }
 
+function batchKeyFor(kind, scope, avatar, id) {
+  return `${scope}|${avatar || ""}|${id}`;
+}
+
+function createBatchSelect(kind, item, scope, avatar = "") {
+  const label = createElement("label", "gc-enabled gc-batch-select");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = batchSelections[kind].has(batchKeyFor(kind, scope, avatar, item.id));
+  input.dataset.batchItem = kind;
+  input.setAttribute("aria-label", `选择${item.label}`);
+  label.append(input);
+  return label;
+}
+
+function syncBatchControls(kind) {
+  const count = batchSelections[kind].size;
+  const counter = byId(`gc-${kind}-batch-count`);
+  if (counter) counter.textContent = count ? `已选 ${count} 项` : "未选择";
+  document.querySelectorAll(`#gc-panel [data-batch-kind="${kind}"]`).forEach((button) => {
+    button.disabled = button.dataset.batchAction !== "select" && count === 0;
+  });
+}
+
+function selectedBatchEntries(kind) {
+  const settingKey = kind === "quick" ? "quickReplies" : "automations";
+  const groups = [{ scope: "global", avatar: "", items: settings[settingKey].global }];
+  for (const [avatar, items] of Object.entries(settings[settingKey].characters)) {
+    groups.push({ scope: "character", avatar, items });
+  }
+  const selected = [];
+  for (const group of groups) {
+    for (const item of group.items) {
+      if (batchSelections[kind].has(batchKeyFor(kind, group.scope, group.avatar, item.id))) {
+        selected.push({ ...group, item });
+      }
+    }
+  }
+  return selected;
+}
+
+function handleBatchAction(button) {
+  const kind = button.dataset.batchKind;
+  const action = button.dataset.batchAction;
+  if (!batchSelections[kind]) return;
+  if (action === "select") {
+    const cards = [...document.querySelectorAll(`#gc-panel [data-gc-item="${kind}"]`)];
+    const keys = cards.map((card) => batchKeyFor(kind, card.dataset.scope, card.dataset.avatar, card.dataset.id));
+    const clear = keys.length > 0 && keys.every((key) => batchSelections[kind].has(key));
+    for (const key of keys) clear ? batchSelections[kind].delete(key) : batchSelections[kind].add(key);
+    document.querySelectorAll(`#gc-panel [data-gc-item="${kind}"]`).forEach((card) => {
+      const key = batchKeyFor(kind, card.dataset.scope, card.dataset.avatar, card.dataset.id);
+      const checkbox = card.querySelector("[data-batch-item]");
+      if (checkbox) checkbox.checked = batchSelections[kind].has(key);
+    });
+    syncBatchControls(kind);
+    return;
+  }
+
+  const selected = selectedBatchEntries(kind);
+  if (!selected.length) return;
+  if (action === "delete" && !globalThis.confirm(`确定删除选中的 ${selected.length} 个项目吗？`)) return;
+  if (action === "enable" || action === "disable") {
+    for (const entry of selected) entry.item.enabled = action === "enable";
+  } else if (action === "delete") {
+    for (const entry of selected) {
+      const index = entry.items.findIndex((item) => item.id === entry.item.id);
+      if (index >= 0) entry.items.splice(index, 1);
+      batchSelections[kind].delete(batchKeyFor(kind, entry.scope, entry.avatar, entry.item.id));
+    }
+  } else {
+    return;
+  }
+  saveSettings();
+  kind === "quick" ? renderQuickList() : renderAutomationList();
+  ensureSendBar();
+  setStatus(action === "delete" ? `已删除 ${selected.length} 个项目。` : `已批量${action === "enable" ? "启用" : "停用"} ${selected.length} 个项目。`);
+}
+
 function createQuickCard(item, scope, avatar = "") {
   const card = createElement("article", "gc-editor-item");
   card.dataset.gcItem = "quick";
@@ -1355,7 +1691,7 @@ function createQuickCard(item, scope, avatar = "") {
   const top = createElement("div", "gc-editor-top");
   const label = createInput("label", item.label, "按钮名称");
   label.setAttribute("aria-label", "按钮名称");
-  top.append(label, createCheck("showOnBar", "固定", item.showOnBar), createCheck("enabled", "启用", item.enabled));
+  top.append(createBatchSelect("quick", item, scope, avatar), label, createCheck("showOnBar", "固定", item.showOnBar), createCheck("enabled", "启用", item.enabled));
 
   const fields = createElement("div", "gc-editor-fields");
   const content = createElement("textarea", "gc-textarea text_pole");
@@ -1380,12 +1716,23 @@ function createQuickCard(item, scope, avatar = "") {
     action.append(option);
   }
   fields.append(contentField, createField("点击后的动作", action));
+  if (["fill", "send"].includes(item.action)) {
+    const writeMode = createElement("select", "gc-select text_pole");
+    writeMode.dataset.field = "writeMode";
+    for (const [value, text] of Object.entries(WRITE_MODES)) {
+      const option = createElement("option", "", text);
+      option.value = value;
+      option.selected = item.writeMode === value;
+      writeMode.append(option);
+    }
+    fields.append(createField("输入写入方式", writeMode));
+  }
 
   const bottom = createElement("div", "gc-editor-bottom");
   const controls = createElement("span", "gc-item-controls");
   controls.append(createOrderControls("quick", item.id), createDeleteButton("quick", item.id));
   bottom.append(
-    createElement("span", "gc-item-kind", `${ACTIONS[item.action]} · ${item.showOnBar ? "显示在输入栏" : "仅在匣子"}`),
+    createElement("span", "gc-item-kind", `${ACTIONS[item.action]}${["fill", "send"].includes(item.action) ? ` · ${WRITE_MODES[item.writeMode]}` : ""} · ${item.showOnBar ? "显示在输入栏" : "仅在匣子"}`),
     controls,
   );
   card.append(top, fields, bottom);
@@ -1434,13 +1781,52 @@ function renderQuickList() {
   renderQuickCharacterSelect();
   renderQuickCollection("gc-quick-global-list", "global");
   renderQuickCollection("gc-quick-character-list", "character", selectedQuickAvatar);
+  syncBatchControls("quick");
 }
 
 function automationDescription(item) {
-  if (item.trigger === "floor") {
-    return `绝对楼层 ${item.every} 的倍数${item.adjacent ? "，兼容相邻下一层" : ""}`;
+  let primary;
+  if (item.trigger === "floor") primary = `绝对楼层 ${item.every} 的倍数${item.adjacent ? "，兼容相邻下一层" : ""}`;
+  else if (["chatFloors", "chatTokens"].includes(item.trigger)) primary = `${AUTOMATION_TRIGGERS[item.trigger]} ${item.threshold}`;
+  else if (["beforeGenerate", "afterGenerate"].includes(item.trigger)) primary = AUTOMATION_TRIGGERS[item.trigger];
+  else primary = `${AUTOMATION_TRIGGERS[item.trigger]}：${item.keyword || "未填写条件"}`;
+  const guards = [];
+  if (item.once !== "none") guards.push(AUTOMATION_ONCE[item.once]);
+  if (item.cooldown > 0) guards.push(`执行后跳过 ${item.cooldown} 层`);
+  if (item.variableName.trim()) guards.push(`${item.variableScope === "global" ? "全局" : "聊天"}变量 ${item.variableName} ${VARIABLE_OPERATORS[item.variableOperator]} ${item.variableValue}`);
+  return `${AUTOMATION_OPERATIONS[item.operation]} · ${primary}${guards.length ? ` · ${guards.join(" · ")}` : ""}`;
+}
+
+function renderAutomationLogs() {
+  const host = byId("gc-auto-logs");
+  if (!host) return;
+  const state = asObject(chat_metadata.gadgetCasket);
+  const logs = Array.isArray(state.automationLogs) ? state.automationLogs : [];
+  const lock = asObject(state.automationLock);
+  const safety = byId("gc-auto-safety");
+  if (safety) {
+    safety.textContent = lock.time
+      ? `防失控保护已锁定：${lock.reason || "触发过于频繁"}`
+      : `每个事件最多 ${AUTOMATION_LIMITS.perEvent} 条，每分钟最多 ${AUTOMATION_LIMITS.perMinute} 条。`;
   }
-  return `${AUTOMATION_TRIGGERS[item.trigger]}：${item.keyword || "未填写关键词"}`;
+  const unlock = document.querySelector("[data-gc-auto-unlock]");
+  if (unlock) unlock.disabled = !lock.time;
+  host.replaceChildren();
+  if (!logs.length) {
+    host.append(createElement("div", "gc-empty", "当前聊天还没有执行记录。"));
+    return;
+  }
+  for (const log of logs.slice(-30).reverse()) {
+    const entry = createElement("div", `gc-log-entry${log.status === "success" ? "" : " is-error"}`);
+    entry.title = String(log.content || "");
+    const status = log.status === "success" ? "成功" : log.status === "blocked" ? "已拦截" : "失败";
+    entry.append(
+      createElement("strong", "", `${status} · ${log.label || "未命名项目"}`),
+      createElement("span", "", `${new Date(log.time).toLocaleString("zh-CN", { hour12: false })} · ${log.trigger || "未知触发"} · 第 ${log.floor ?? 0} 层`),
+      createElement("small", "", `${log.operation || "执行"} · ${log.detail || ""}${log.content ? ` · ${log.content}` : ""}`),
+    );
+    host.append(entry);
+  }
 }
 
 function renderAutomationList() {
@@ -1455,49 +1841,63 @@ function renderAutomationList() {
   const items = getCollection("automations", autoScope) || [];
   if (!items.length) {
     host.append(createElement("div", "gc-empty", autoScope === "character" && !currentAvatar() ? "请先打开单角色聊天。" : "还没有项目，点击「新增」。"));
-    return;
   }
 
   for (const item of items) {
+    const avatar = autoScope === "character" ? currentAvatar() : "";
     const card = createElement("article", "gc-editor-item");
     card.dataset.gcItem = "auto";
     card.dataset.id = item.id;
     card.dataset.scope = autoScope;
-    card.dataset.avatar = autoScope === "character" ? currentAvatar() : "";
+    card.dataset.avatar = avatar;
 
     const top = createElement("div", "gc-editor-top");
     const label = createInput("label", item.label, "指令名称");
     label.setAttribute("aria-label", "指令名称");
-    top.append(label, createCheck("enabled", "启用", item.enabled));
+    top.append(createBatchSelect("auto", item, autoScope, avatar), label, createCheck("enabled", "启用", item.enabled));
 
     const fields = createElement("div", "gc-editor-fields automation");
-    const command = createInput("command", item.command, "/gc-hide last:1");
-    const trigger = createElement("select", "gc-select text_pole");
-    trigger.dataset.field = "trigger";
-    for (const [value, text] of Object.entries(AUTOMATION_TRIGGERS)) {
-      const option = createElement("option", "", text);
-      option.value = value;
-      option.selected = item.trigger === value;
-      trigger.append(option);
-    }
-    fields.append(createField("斜杠指令", command, true), createField("发送条件", trigger));
+    const command = createElement("textarea", "gc-textarea text_pole");
+    command.value = item.command;
+    command.dataset.field = "command";
+    command.spellcheck = false;
+    command.placeholder = item.operation === "command" ? "/gc-hide last:1" : "要追加到最近匹配楼层的文本";
+    const operation = createSelect("operation", AUTOMATION_OPERATIONS, item.operation);
+    const trigger = createSelect("trigger", AUTOMATION_TRIGGERS, item.trigger);
+    fields.append(
+      createField(item.operation === "command" ? "斜杠指令" : "追加文本", command, true),
+      createField("执行方式", operation),
+      createField("触发条件", trigger),
+    );
 
     if (item.trigger === "floor") {
-      const every = document.createElement("input");
-      every.className = "gc-input text_pole";
-      every.type = "number";
-      every.min = "1";
-      every.step = "1";
-      every.value = String(item.every);
-      every.dataset.field = "every";
       fields.append(
-        createField("楼层倍数", every),
+        createField("楼层倍数", createNumberInput("every", item.every)),
         createField("相邻楼层", createCheck("adjacent", "允许 10–11、20–21 只触发一次", item.adjacent)),
       );
-    } else {
-      const keyword = createInput("keyword", item.keyword, "不区分大小写");
-      fields.append(createField("关键词", keyword, true));
+    } else if (["chatFloors", "chatTokens"].includes(item.trigger)) {
+      const labelText = item.trigger === "chatFloors" ? "达到楼层数" : "未隐藏正文 Token 达到";
+      fields.append(createField(labelText, createNumberInput("threshold", item.threshold), true));
+    } else if (!["beforeGenerate", "afterGenerate"].includes(item.trigger)) {
+      const isRegex = item.trigger.endsWith("Regex");
+      const keyword = createInput("keyword", item.keyword, isRegex ? "例如 \\d{4}-\\d{2}-\\d{2}，或 /pattern/i" : "不区分大小写");
+      fields.append(createField(isRegex ? "正则表达式" : "关键词", keyword, true));
     }
+
+    const advanced = createElement("details", "gc-automation-advanced");
+    advanced.open = item.once !== "none" || item.cooldown > 0 || Boolean(item.variableName.trim());
+    advanced.append(createElement("summary", "", "一次性、冷却与变量条件"));
+    const guards = createElement("div");
+    guards.append(
+      createField("触发次数", createSelect("once", AUTOMATION_ONCE, item.once)),
+      createField("冷却（执行后跳过 N 层）", createNumberInput("cooldown", item.cooldown, 0)),
+      createField("变量作用域", createSelect("variableScope", { local: "聊天变量", global: "全局变量" }, item.variableScope)),
+      createField("变量名（留空则不检查）", createInput("variableName", item.variableName, "例如 好感度")),
+      createField("变量比较", createSelect("variableOperator", VARIABLE_OPERATORS, item.variableOperator)),
+      createField("比较值", createInput("variableValue", item.variableValue, "例如 80")),
+    );
+    advanced.append(guards);
+    fields.append(advanced);
 
     const bottom = createElement("div", "gc-editor-bottom");
     const controls = createElement("span", "gc-item-controls");
@@ -1506,6 +1906,8 @@ function renderAutomationList() {
     card.append(top, fields, bottom);
     host.append(card);
   }
+  syncBatchControls("auto");
+  renderAutomationLogs();
 }
 
 function renderWandManage() {
@@ -1646,12 +2048,17 @@ function updateEditorField(target) {
   if (!item) return;
 
   let value = target.type === "checkbox" ? target.checked : target.value;
-  if (field === "every") value = Math.max(1, Math.floor(Number(value) || 1));
+  if (["every", "threshold"].includes(field)) value = Math.max(1, Math.floor(Number(value) || 1));
+  if (field === "cooldown") value = Math.min(10000, Math.max(0, Math.floor(Number(value) || 0)));
   item[field] = value;
   saveSettings();
   if (isQuick && (field === "showOnBar" || field === "enabled" || field === "label")) ensureSendBar();
+  if (!isQuick) {
+    const description = card.querySelector(".gc-item-kind");
+    if (description) description.textContent = automationDescription(item);
+  }
   if (isQuick && field === "action") renderQuickList();
-  if (!isQuick && ["every", "trigger", "adjacent"].includes(field)) renderAutomationList();
+  if (!isQuick && ["every", "trigger", "adjacent", "operation"].includes(field)) renderAutomationList();
 }
 
 function moveEditorItem(button) {
@@ -1754,6 +2161,28 @@ async function handlePanelClick(event) {
     return;
   }
   if (button.hasAttribute("data-gc-update")) return updateGadgetCasket(button);
+  if (button.dataset.batchAction) return handleBatchAction(button);
+  if (button.hasAttribute("data-gc-export")) return exportGadgetSettings();
+  if (button.hasAttribute("data-gc-import")) return byId("gc-import-file").click();
+  if (button.hasAttribute("data-gc-migrate")) return migrateGadgetSettings();
+  if (button.hasAttribute("data-gc-auto-unlock")) {
+    const state = chat_metadata.gadgetCasket ||= {};
+    delete state.automationLock;
+    state.automationWindow = { start: Date.now(), count: 0 };
+    saveMetadataDebounced();
+    renderAutomationLogs();
+    setStatus("防失控保护已解除；原有一次性和冷却记录仍保留。");
+    return;
+  }
+  if (button.hasAttribute("data-gc-auto-clear-logs")) {
+    if (!globalThis.confirm("确定清空当前聊天的指令执行记录吗？不会重置一次性或冷却状态。")) return;
+    const state = chat_metadata.gadgetCasket ||= {};
+    state.automationLogs = [];
+    saveMetadataDebounced();
+    renderAutomationLogs();
+    setStatus("当前聊天的指令执行记录已清空。");
+    return;
+  }
   if ("insertText" in button.dataset) return insertEditorText(button);
   if (button.dataset.moveItem) return moveEditorItem(button);
   if (button.dataset.qrBind) {
@@ -1801,6 +2230,7 @@ async function handlePanelClick(event) {
   }
   if (button.dataset.gcAutoScope) {
     autoScope = button.dataset.gcAutoScope;
+    batchSelections.auto.clear();
     return renderAutomationList();
   }
   if (button.dataset.deleteItem) {
@@ -1832,9 +2262,20 @@ async function handlePanelClick(event) {
 
 function handlePanelInput(event) {
   const target = event.target;
+  if (target.dataset.batchItem) {
+    if (event.type !== "change") return;
+    const kind = target.dataset.batchItem;
+    const card = target.closest("[data-gc-item]");
+    if (!card) return;
+    const key = batchKeyFor(kind, card.dataset.scope, card.dataset.avatar, card.dataset.id);
+    target.checked ? batchSelections[kind].add(key) : batchSelections[kind].delete(key);
+    syncBatchControls(kind);
+    return;
+  }
   if (target.id === "gc-character-select") {
     if (event.type !== "change") return;
     selectedQuickAvatar = target.value;
+    batchSelections.quick.clear();
     renderQuickList();
     return;
   }
@@ -1859,7 +2300,7 @@ function handlePanelInput(event) {
   }
   if (event.type === "change" && handleTuckChange(target)) return;
   if (!target.dataset.field) return;
-  if (event.type === "input" && (target.type === "checkbox" || target.tagName === "SELECT" || target.dataset.field === "every")) return;
+  if (event.type === "input" && (target.type === "checkbox" || target.type === "number" || target.tagName === "SELECT")) return;
   updateEditorField(target);
 }
 
@@ -1905,6 +2346,63 @@ async function updateGadgetCasket(button) {
     button.disabled = false;
     button.replaceChildren(createElement("i", "fa-solid fa-rotate"), document.createTextNode(" 更新"));
   }
+}
+
+function exportGadgetSettings() {
+  const config = { ...settings };
+  delete config.automationCharacterRuns;
+  const payload = {
+    type: "gadget-casket-settings",
+    schemaVersion: DEFAULT_SETTINGS.schemaVersion,
+    exportedAt: new Date().toISOString(),
+    settings: config,
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const link = createElement("a");
+  link.href = url;
+  link.download = `万物匣子-config-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus("配置已导出；聊天执行记录和角色一次性状态不在备份中。");
+}
+
+async function importGadgetSettings(file) {
+  if (!file) return;
+  try {
+    if (file.size > 5 * 1024 * 1024) throw new Error("配置文件不能超过 5 MB");
+    const payload = JSON.parse(await file.text());
+    if (payload?.type && payload.type !== "gadget-casket-settings") throw new Error("这不是万物匣子配置文件");
+    const source = payload?.settings ?? payload;
+    if (!source || typeof source !== "object" || Array.isArray(source)) throw new Error("配置文件内容无效");
+    const version = Number(payload?.schemaVersion || source.schemaVersion || 0);
+    if (version > DEFAULT_SETTINGS.schemaVersion) throw new Error("配置来自更新版本，请先更新万物匣子");
+    if (!globalThis.confirm("导入会覆盖当前万物匣子配置，确定继续吗？")) return;
+    settings = normalizeSettings(source);
+    extension_settings.gadgetCasket = settings;
+    saveSettings();
+    batchSelections.quick.clear();
+    batchSelections.auto.clear();
+    applyEntrySettings();
+    applyAppearance(true);
+    refreshManager();
+    setStatus("配置导入完成，旧版字段已自动迁移。");
+  } catch (error) {
+    reportError(error, "配置导入失败");
+  } finally {
+    const input = byId("gc-import-file");
+    if (input) input.value = "";
+  }
+}
+
+function migrateGadgetSettings() {
+  settings = normalizeSettings(settings);
+  extension_settings.gadgetCasket = settings;
+  saveSettings();
+  applyEntrySettings();
+  refreshManager();
+  setStatus(`配置已迁移到结构版本 ${DEFAULT_SETTINGS.schemaVersion}，可识别的数据均已保留。`);
 }
 
 function ensureExtensionControls() {
@@ -1996,6 +2494,7 @@ function bindEvents() {
   });
   panel.addEventListener("input", handlePanelInput);
   panel.addEventListener("change", handlePanelInput);
+  byId("gc-import-file").addEventListener("change", (event) => importGadgetSettings(event.target.files?.[0]));
 
   document.querySelector("[data-gc-close-pop]").addEventListener("click", closePopover);
 
@@ -2060,12 +2559,19 @@ function bindEvents() {
   window.addEventListener("scroll", positionPopover, true);
 
   eventSource.on(event_types.MESSAGE_SENT, (messageId) => handleFloorEvent("sent", messageId));
+  eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, _options, dryRun) => {
+    if (dryRun || ["quiet", "swipe", "continue", "impersonate"].includes(type)) return;
+    return handleFloorEvent("before", chat.length - 1);
+  });
   eventSource.on(event_types.MESSAGE_RECEIVED, (messageId, type) => {
-    if (["swipe", "continue", "impersonate"].includes(type)) return;
+    if (["quiet", "swipe", "continue", "impersonate"].includes(type)) return;
     return handleFloorEvent("received", messageId);
   });
   eventSource.on(event_types.CHAT_CHANGED, () => {
     lastFloorToken = "";
+    generationSequence = 0;
+    batchSelections.quick.clear();
+    batchSelections.auto.clear();
     selectedQuickAvatar = currentAvatar();
     applyEntrySettings();
     refreshManager();
