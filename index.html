@@ -297,13 +297,44 @@
   .gc-section-toggle input:disabled + span { opacity: .45; }
   #gc-panel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--SmartThemeBorderColor); }
   .gc-intro { margin: 0 0 12px; font-size: .85em; line-height: 1.65; opacity: .7; }
-  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; }
-  #gc-panel .gc-tab-grid button.menu_button { width: 100%; min-width: 0; }
+  .gc-version-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; font-size: .8em; opacity: .75; }
+  #gc-panel .gc-update-button { min-height: 28px; padding: 3px 10px; font-size: .9em; }
+  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
+  #gc-panel .gc-tab-grid button.menu_button { width: 100%; min-width: 0; border-color: transparent; background: transparent; }
   .gc-tab-button { display: flex; min-height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; font-size: .85em; }
-  .gc-tab-button.active { border-color: var(--SmartThemeEmColor); color: var(--SmartThemeEmColor); background: color-mix(in srgb, var(--SmartThemeEmColor) 16%, transparent); }
+  #gc-panel .gc-tab-grid button.menu_button.active { border-color: transparent; color: var(--SmartThemeBodyColor); background: color-mix(in srgb, var(--SmartThemeEmColor) 24%, transparent); }
   .gc-tab-button i { flex: none; }
   .gc-settings-section[hidden] { display: none !important; }
   .gc-settings-section { margin: 0; }
+  .gc-action-table { overflow: hidden; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
+  .gc-table-head, .gc-table-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 62px); align-items: center; gap: 4px; padding: 7px 9px; }
+  .gc-table-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
+  .gc-table-head span:not(:first-child) { text-align: center; }
+  .gc-table-row + .gc-table-row { border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 55%, transparent); }
+  .gc-table-row.gc-wand-row { grid-template-columns: minmax(0, 1fr) repeat(2, 62px); }
+  .gc-table-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gc-table-group { padding: 7px 9px 4px; border-top: 1px solid var(--SmartThemeBorderColor); font-size: .78em; font-weight: 700; opacity: .7; }
+  .gc-table-check { display: grid; margin: 0; place-items: center; cursor: pointer; }
+  .gc-table-check input { margin: 0; }
+  .gc-qr-tree { overflow: hidden; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
+  .gc-qr-tree-head, .gc-qr-group > summary { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 52px; align-items: center; gap: 5px; padding: 8px 10px; }
+  .gc-qr-tree-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
+  .gc-qr-group + .gc-qr-group { border-top: 1px solid var(--SmartThemeBorderColor); }
+  .gc-qr-group > summary { cursor: pointer; list-style: none; }
+  .gc-qr-group > summary::-webkit-details-marker { display: none; }
+  .gc-sort-handle { cursor: grab; text-align: center; opacity: .65; }
+  .gc-qr-group-body { padding: 10px; border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 60%, transparent); }
+  .gc-character-row { display: flex; align-items: center; gap: 7px; }
+  .gc-character-row select { min-width: 0; flex: 1; }
+  .gc-qr-native-set { padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 45%, transparent); }
+  .gc-qr-native-head { display: flex; align-items: center; gap: 7px; }
+  .gc-qr-native-head strong { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gc-qr-native-items { margin: 5px 0 0; font-size: .78em; line-height: 1.6; opacity: .65; }
+  .gc-small-number { width: 58px; }
+  .gc-editor-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+  .gc-editor-tools button { margin: 0; padding: 3px 8px; font-size: .78em; }
+  .gc-editor-item[draggable="true"] { position: relative; }
+  .gc-editor-item.gc-drag-over { outline: 1px dashed var(--SmartThemeEmColor); }
   .gc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
   .gc-section-head h2 { margin: 0; font-size: 1em; font-weight: 700; }
   .gc-subsection { margin-top: 12px; }
@@ -329,7 +360,9 @@
   .gc-enabled { display: inline-flex; align-items: center; gap: 5px; font-size: .78em; white-space: nowrap; opacity: .8; }
   .gc-enabled input { margin: 0; accent-color: var(--gc-accent); }
   .gc-editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; margin-top: 8px; }
-  .gc-editor-fields.automation { grid-template-columns: 90px minmax(0, 1fr) 145px; }
+  .gc-editor-fields.automation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gc-item-controls, .gc-order-actions { display: inline-flex; align-items: center; gap: 5px; }
+  #gc-panel .gc-order-actions .gc-button { min-width: 28px; padding: 3px 7px; }
   .gc-field { min-width: 0; }
   .gc-field label { display: block; margin: 0 0 4px; font-size: .75em; opacity: .65; }
   .gc-field.full { grid-column: 1 / -1; }
@@ -393,7 +426,7 @@
 </section>
 
 <div id="gc-panel">
-  <p class="gc-intro">点击上方五格切换设置，修改会立即保存。标题左侧的方框是万物匣子总开关。</p>
+  <div class="gc-version-row"><span id="gc-version">Ver …</span><button class="menu_button gc-update-button" type="button" data-gc-update><i class="fa-solid fa-rotate" aria-hidden="true"></i> 更新</button></div>
 
   <nav class="gc-tab-grid" role="tablist" aria-label="万物匣子设置分类">
     <button class="menu_button gc-tab-button active" type="button" role="tab" aria-selected="true" data-gc-tab="quick"><i class="fa-solid fa-bolt" aria-hidden="true"></i><span>快速回复</span></button>
@@ -408,16 +441,27 @@
       <h2 id="gc-quick-title">自定义快速回复</h2>
       <div class="gc-section-actions">
         <label class="gc-section-toggle"><input type="checkbox" data-setting="features.quickReplies"><span>启用</span></label>
-        <button class="gc-button menu_button" type="button" data-gc-add-quick>新增</button>
       </div>
     </div>
-    <div class="gc-scope" aria-label="快速回复范围">
-      <button class="menu_button" type="button" data-gc-quick-scope="global">全局</button>
-      <button class="menu_button" type="button" data-gc-quick-scope="character">当前角色</button>
+    <div class="gc-qr-tree">
+      <div class="gc-qr-tree-head"><span>快捷回复</span><span>排序</span><span>一级</span><span>二级</span></div>
+      <details class="gc-qr-group" open>
+        <summary><span>全局 QR</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body">
+          <div class="gc-section-actions"><button class="gc-button menu_button" type="button" data-gc-add-quick="global">新增</button></div>
+          <div class="gc-editor-list" id="gc-quick-global-list"></div>
+        </div>
+      </details>
+      <details class="gc-qr-group" open>
+        <summary><span>角色 QR</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body">
+          <div class="gc-character-row"><select class="gc-select text_pole" id="gc-character-select" aria-label="选择角色"></select><button class="gc-button menu_button" type="button" data-gc-add-quick="character">新增</button></div>
+          <p class="gc-card-note">默认选中当前角色，只在这张卡面生效；也可下拉编辑其它角色。</p>
+          <div class="gc-editor-list" id="gc-quick-character-list"></div>
+        </div>
+      </details>
     </div>
-    <p class="gc-scope-note" id="gc-quick-scope-note"></p>
-    <div class="gc-editor-list" id="gc-quick-list"></div>
-    <p class="gc-card-note">「固定」显示在发送键左侧，其余收在卡面匣子。支持填入输入框、发送并生成、仅写入楼层和执行斜杠指令。</p>
+    <p class="gc-card-note">「固定」显示在发送键左侧，其余收在卡面匣子。内容支持换行；填入输入框时，<span class="gc-code">{{cursor}}</span> 标记决定光标位置。</p>
   </section>
 
   <section class="gc-settings-section" data-gc-panel="qr" role="tabpanel" aria-labelledby="gc-qr-title" hidden>
@@ -425,9 +469,62 @@
       <h2 id="gc-qr-title">QR 快捷回复</h2>
       <label class="gc-section-toggle"><input type="checkbox" data-setting="features.tuck"><span>启用收拢</span></label>
     </div>
-    <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>启用快捷回复收拢<small>收起的 QR 从发送键左侧的角色卡面匣子执行。</small></span></label>
-    <label class="gc-check"><input type="checkbox" data-setting="qrBar.focusOnly"><span>快捷回复只在点输入框时显示<small>平时把快捷回复整条收起；点进输入区才展开，避免空闲时压住输入框。</small></span></label>
-    <div class="gc-editor-list" id="gc-qr-manage"></div>
+    <div class="gc-qr-tree">
+      <div class="gc-qr-tree-head"><span>快捷回复</span><span>排序</span><span>一级</span><span>二级</span></div>
+      <details class="gc-qr-group" open>
+        <summary><span>全局 QR</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body" id="gc-qr-global-native"></div>
+      </details>
+      <details class="gc-qr-group" open>
+        <summary><span>角色 QR</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body" id="gc-qr-character-native"></div>
+      </details>
+      <details class="gc-qr-group">
+        <summary><span>指令集</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body">
+          <div class="gc-section-head"><h2>自动发送指令</h2><button class="gc-button menu_button" type="button" data-gc-add-auto>新增</button></div>
+          <div class="gc-scope" aria-label="自动指令范围">
+            <button class="menu_button" type="button" data-gc-auto-scope="global">全局</button>
+            <button class="menu_button" type="button" data-gc-auto-scope="character">当前角色</button>
+          </div>
+          <p class="gc-scope-note" id="gc-auto-scope-note"></p>
+          <div class="gc-editor-list" id="gc-auto-list"></div>
+          <p class="gc-card-note">楼层按整个聊天的绝对倍数计算；选择 10 层即在 10、20、30…触发，默认兼容 10–11、20–21 这样的相邻楼层。</p>
+        </div>
+      </details>
+      <details class="gc-qr-group">
+        <summary><span>其他项目</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body">
+          <section class="gc-subsection">
+            <div class="gc-section-head"><h2>隐藏旧楼层</h2></div>
+            <div class="gc-inline-form">
+              <label class="gc-check"><input type="checkbox" data-setting="floorShortcut.editBefore"><span>点击后先编辑范围</span></label>
+              <label>保留最近 <input class="gc-input text_pole gc-small-number" type="number" min="1" max="200" data-floor-keep> 层</label>
+              <button class="gc-button menu_button" type="button" data-gc-floor-shortcut>执行</button>
+            </div>
+            <p class="gc-card-note">默认自动填写 1–（当前楼层−保留数）并直接执行；勾选「点击后先编辑范围」则多一步确认。</p>
+          </section>
+          <hr>
+          <section class="gc-subsection">
+            <div class="gc-section-head"><h2>手动隐藏 / 恢复</h2></div>
+            <div class="gc-inline-form">
+              <input class="gc-input text_pole" id="gc-floor-selector" value="last:1" aria-label="楼层范围" spellcheck="false">
+              <button class="gc-button menu_button" type="button" data-gc-floor="hide">隐藏</button>
+              <button class="gc-button menu_button" type="button" data-gc-floor="unhide">恢复</button>
+            </div>
+            <p class="gc-card-note">楼层从 0 开始，支持 <span class="gc-code">3</span>、<span class="gc-code">2-5</span>、<span class="gc-code">last:3</span>、<span class="gc-code">all</span>。</p>
+          </section>
+          <hr>
+          <section class="gc-subsection">
+            <div class="gc-section-head"><h2>图像增强</h2></div>
+            <div class="gc-settings-grid">
+              <label class="gc-check"><input type="checkbox" data-setting="appearance.hdAvatar"><span>高清头像<small>把角色与用户头像缩略图替换为原图，失败时退回缩略图。</small></span></label>
+              <label class="gc-check"><input type="checkbox" data-setting="appearance.preserveColor"><span>头像 / 卡面保色<small>检测到常见反色美化时进行反向补偿。</small></span></label>
+            </div>
+          </section>
+        </div>
+      </details>
+    </div>
     <p class="gc-card-note">「启用收拢」同时控制 QR、悬浮球和魔法棒的原位恢复；关闭后这些原生入口都会放回。</p>
   </section>
 
@@ -436,13 +533,10 @@
       <h2 id="gc-fab-title">悬浮球</h2>
       <label class="gc-section-toggle"><input type="checkbox" data-setting="features.fab"><span>启用悬浮球</span></label>
     </div>
-    <span class="gc-entry-label">检测到其它扩展的悬浮按钮时</span>
-    <div class="gc-scope gc-entry-group" aria-label="悬浮按钮处理方式">
-      <button class="menu_button" type="button" data-gc-entry="fab">收拢到悬浮球</button>
-      <button class="menu_button" type="button" data-gc-entry="qr">收拢到快捷回复</button>
-      <button class="menu_button" type="button" data-gc-entry="hidden">直接隐藏</button>
+    <div class="gc-action-table" aria-label="悬浮按钮逐项处理">
+      <div class="gc-table-head"><span>按钮</span><span>收纳</span><span>移到 QR</span><span>隐藏</span></div>
+      <div id="gc-fab-manage"></div>
     </div>
-    <div class="gc-editor-list" id="gc-fab-manage"></div>
     <p class="gc-card-note">勾选后放入右下角上方的胶囊；点击下方独立的「匣」球展开，再点对应图标即可执行。单独关闭悬浮球会放回收进球里的按钮。</p>
   </section>
 
@@ -451,8 +545,11 @@
       <h2 id="gc-wand-title">魔法棒与原生工具</h2>
       <label class="gc-section-toggle"><input type="checkbox" data-setting="entries.wand"><span>启用菜单收拢</span></label>
     </div>
-    <p class="gc-card-note">原生工具栏和扩展魔法棒统一在这里勾选；被收起项目可从对应菜单顶部「更多按钮」临时展开。</p>
-    <div class="gc-editor-list" id="gc-wand-manage"></div>
+    <p class="gc-card-note">拓展栏和原生工具栏都按按钮逐项选择；「收纳」可从「更多按钮」找回，「隐藏」则完全不显示。</p>
+    <div class="gc-action-table" aria-label="菜单按钮逐项处理">
+      <div class="gc-table-head"><span>按钮</span><span>收纳</span><span>隐藏</span></div>
+      <div id="gc-wand-manage"></div>
+    </div>
   </section>
 
   <section class="gc-settings-section" data-gc-panel="skin" role="tabpanel" aria-labelledby="gc-skin-title" hidden>
@@ -495,38 +592,6 @@
     </div>
     <p class="gc-card-note">参考性能检测的哑光细虚线风格，预览与真实悬浮入口共用同一套浅/深色变量；胶囊内仅显示缩放后的原图标。</p>
   </section>
-
-  <details class="gc-advanced">
-    <summary>自动化与实用工具</summary>
-    <section class="gc-subsection">
-      <div class="gc-section-head"><h2>间隔发送指令</h2><button class="gc-button menu_button" type="button" data-gc-add-auto>新增</button></div>
-      <div class="gc-scope" aria-label="自动指令范围">
-        <button class="menu_button" type="button" data-gc-auto-scope="global">全局</button>
-        <button class="menu_button" type="button" data-gc-auto-scope="character">当前角色</button>
-      </div>
-      <p class="gc-scope-note" id="gc-auto-scope-note"></p>
-      <div class="gc-editor-list" id="gc-auto-list"></div>
-      <p class="gc-card-note">按当前聊天的新楼层计数，进度保存在聊天元数据中；禁用项目不会计数。</p>
-    </section>
-    <hr>
-    <section class="gc-subsection">
-      <div class="gc-section-head"><h2>隐藏楼层工具</h2></div>
-      <div class="gc-inline-form">
-        <input class="gc-input text_pole" id="gc-floor-selector" value="last:1" aria-label="楼层范围" spellcheck="false">
-        <button class="gc-button menu_button" type="button" data-gc-floor="hide">隐藏</button>
-        <button class="gc-button menu_button" type="button" data-gc-floor="unhide">恢复</button>
-      </div>
-      <p class="gc-card-note">楼层从 0 开始，支持 <span class="gc-code">3</span>、<span class="gc-code">2-5</span>、<span class="gc-code">last:3</span>、<span class="gc-code">all</span>；也可使用 <span class="gc-code">/gc-hide</span> 与 <span class="gc-code">/gc-unhide</span>。</p>
-    </section>
-    <hr>
-    <section class="gc-subsection">
-      <div class="gc-section-head"><h2>图像增强</h2></div>
-      <div class="gc-settings-grid">
-        <label class="gc-check"><input type="checkbox" data-setting="appearance.hdAvatar"><span>高清头像<small>把角色与用户头像缩略图替换为原图，失败时退回缩略图。</small></span></label>
-        <label class="gc-check"><input type="checkbox" data-setting="appearance.preserveColor"><span>头像 / 卡面保色<small>检测到常见反色美化时进行反向补偿。</small></span></label>
-      </div>
-    </section>
-  </details>
 
   <p id="gc-status" role="status">配置保存在酒馆扩展设置中。</p>
 </div>

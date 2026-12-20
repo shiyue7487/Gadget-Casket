@@ -6,10 +6,11 @@ import {
   eventSource,
   event_types,
   getCurrentChatId,
+  getRequestHeaders,
   saveSettingsDebounced,
   sendMessageAsUser,
 } from "/script.js";
-import { extension_settings, saveMetadataDebounced } from "/scripts/extensions.js";
+import { extension_settings, extensionTypes, saveMetadataDebounced } from "/scripts/extensions.js";
 import { executeSlashCommandsWithOptions } from "/scripts/slash-commands.js";
 import { SlashCommandParser } from "/scripts/slash-commands/SlashCommandParser.js";
 import { SlashCommand } from "/scripts/slash-commands/SlashCommand.js";
@@ -17,30 +18,49 @@ import { ARGUMENT_TYPE, SlashCommandArgument } from "/scripts/slash-commands/Sla
 import { hideChatMessageRange } from "/scripts/chats.js";
 
 const DISPLAY_NAME = "万物匣子";
+const EXTENSION_ID = "third-party/Gadget-Casket";
+const CURSOR_MARKER = "{{cursor}}";
 const ACTIONS = {
   fill: "填入输入框",
   send: "发送并生成",
   quiet: "仅写入楼层",
   command: "执行指令",
 };
+const BUILTIN_QUICK = [
+  { id: "builtin-heart", label: "心声", content: "请用第一人称补充角色此刻的内心独白，只写心声，不要直接说出口。", action: "send" },
+  { id: "builtin-dialogue", label: "对话", content: "请继续当前场景中的角色对话，保持角色性格与上下文一致。", action: "send" },
+];
+const AUTOMATION_TRIGGERS = {
+  floor: "楼层倍数",
+  userContains: "用户输入含关键词",
+  userMissing: "用户输入不含关键词",
+  aiContains: "AI 回复含关键词",
+  aiMissing: "AI 回复不含关键词",
+};
 const DEFAULT_SETTINGS = {
   enabled: true,
   features: { quickReplies: true, tuck: true, fab: true },
   entries: { wand: true, qr: true, fab: true, mode: "fab" },
   wandTucked: [],
+  wandHidden: [],
   qrTucked: [],
+  qrBindings: {},
   fabTucked: [],
+  fabQr: [],
+  fabHidden: [],
   fabMiniSize: 48,
   fabStyle: { autoSize: true, opacity: 88, blur: 8, theme: "auto" },
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
   appearance: { hdAvatar: false, preserveColor: false },
-  qrBar: { focusOnly: false },
+  qrBar: { focusOnly: true },
+  floorShortcut: { keep: 15, editBefore: false },
+  seededDefaults: false,
 };
 
 let settings;
 let initialized = false;
-let quickScope = "global";
+let selectedQuickAvatar = "";
 let autoScope = "global";
 let wandExpanded = { options: false, extensions: false };
 let lastWandSignature = "";
@@ -75,6 +95,9 @@ function normalizeAutomation(item) {
     every: Math.max(1, Math.floor(Number(source.every) || 3)),
     command: String(source.command ?? ""),
     countMode: source.countMode === "all" ? "all" : "ai",
+    trigger: Object.hasOwn(AUTOMATION_TRIGGERS, source.trigger) ? source.trigger : "floor",
+    keyword: String(source.keyword ?? ""),
+    adjacent: source.adjacent !== false,
     enabled: source.enabled === true,
   };
 }
@@ -91,6 +114,26 @@ function normalizeSettings(value) {
   const source = asObject(value);
   const entries = { ...DEFAULT_SETTINGS.entries, ...asObject(source.entries) };
   if (!["qr", "hidden", "fab"].includes(entries.mode)) entries.mode = "fab";
+  entries.qr = true; // 原生 QR 默认合并进匣子，不再提供单独开关。
+  const stringList = (value) => Array.isArray(value) ? value.filter((key) => typeof key === "string").map(String) : [];
+  let fabTucked = stringList(source.fabTucked);
+  let fabQr = stringList(source.fabQr);
+  let fabHidden = stringList(source.fabHidden);
+  // 旧版只有一种全局处理模式，首次升级时迁移成逐项模式。
+  if (!Array.isArray(source.fabQr) && entries.mode === "qr") {
+    fabQr = fabTucked;
+    fabTucked = [];
+  }
+  if (!Array.isArray(source.fabHidden) && entries.mode === "hidden") {
+    fabHidden = fabTucked;
+    fabTucked = [];
+  }
+  const globalQuick = Array.isArray(source.quickReplies?.global) ? source.quickReplies.global.map(normalizeQuick) : [];
+  if (source.seededDefaults !== true) {
+    for (const item of BUILTIN_QUICK) {
+      if (!globalQuick.some((entry) => entry.id === item.id)) globalQuick.push(normalizeQuick(item));
+    }
+  }
   return {
     enabled: source.enabled !== false,
     features: {
@@ -102,10 +145,14 @@ function normalizeSettings(value) {
     wandTucked: Array.isArray(source.wandTucked)
       ? source.wandTucked.filter((item) => item && typeof item.key === "string").map((item) => ({ key: String(item.key), label: String(item.label || "") }))
       : [],
-    qrTucked: Array.isArray(source.qrTucked) ? source.qrTucked.filter((key) => typeof key === "string").map(String) : [],
-    fabTucked: Array.isArray(source.fabTucked) ? source.fabTucked.filter((key) => typeof key === "string").map(String) : [],
+    wandHidden: stringList(source.wandHidden),
+    qrTucked: stringList(source.qrTucked),
+    qrBindings: Object.fromEntries(Object.entries(asObject(source.qrBindings)).filter(([, avatar]) => typeof avatar === "string").map(([name, avatar]) => [String(name), String(avatar)])),
+    fabTucked,
+    fabQr,
+    fabHidden,
     quickReplies: {
-      global: Array.isArray(source.quickReplies?.global) ? source.quickReplies.global.map(normalizeQuick) : [],
+      global: globalQuick,
       characters: normalizeCharacterMap(source.quickReplies?.characters, normalizeQuick),
     },
     automations: {
@@ -131,7 +178,12 @@ function normalizeSettings(value) {
       };
     })(),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
-    qrBar: { focusOnly: source.qrBar?.focusOnly === true },
+    qrBar: { focusOnly: true },
+    floorShortcut: {
+      keep: Math.min(200, Math.max(1, Math.round(Number(source.floorShortcut?.keep) || 15))),
+      editBefore: source.floorShortcut?.editBefore === true,
+    },
+    seededDefaults: true,
   };
 }
 
@@ -181,9 +233,8 @@ function currentAvatar() {
   return currentCharacter()?.avatar || "";
 }
 
-function getCollection(kind, scope, create = false) {
+function getCollection(kind, scope, create = false, avatar = currentAvatar()) {
   if (scope === "global") return settings[kind].global;
-  const avatar = currentAvatar();
   if (!avatar) return null;
   if (create && !Array.isArray(settings[kind].characters[avatar])) {
     settings[kind].characters[avatar] = [];
@@ -233,9 +284,13 @@ function createDeleteButton(kind, id) {
   return button;
 }
 
-function scopeNote(scope) {
+function characterForAvatar(avatar) {
+  return Object.values(characters || {}).find((character) => character?.avatar === avatar) || null;
+}
+
+function scopeNote(scope, avatar = currentAvatar()) {
   if (scope === "global") return "全局项目会出现在所有角色与聊天中。";
-  const character = currentCharacter();
+  const character = characterForAvatar(avatar);
   return character
     ? `当前绑定：${character.name}（${character.avatar}）。只在这个角色的聊天中生效。`
     : "当前没有可绑定的单角色。请先打开一个单角色聊天，再新增或编辑角色专属项目。";
@@ -317,7 +372,7 @@ function ensureSendBar() {
   casket.setAttribute("aria-label", casket.title);
   // 卡面入口保持常驻；总开关或相关分开关关闭时才隐藏，不再要求匣子必须有内容。
   const quickEntry = isFeatureEnabled("quickReplies");
-  const tuckedEntry = isFeatureEnabled("tuck") && (settings.entries.qr || settings.entries.mode === "qr");
+  const tuckedEntry = isFeatureEnabled("tuck") && (settings.entries.qr || settings.fabQr.length > 0);
   casket.hidden = !(quickEntry || tuckedEntry);
 }
 
@@ -378,8 +433,7 @@ function addPopSection(title, buttons) {
 
 function qrTuckedRecords() {
   if (!settings.entries.qr) return [];
-  const keys = new Set(settings.qrTucked);
-  return qrRecords().filter((record) => keys.has(record.key));
+  return qrRecords().filter(qrAvailable);
 }
 
 function renderPopover() {
@@ -410,8 +464,8 @@ function renderPopover() {
 
   }
 
-  if (isFeatureEnabled("tuck") && settings.entries.mode === "qr") {
-    addPopSection("收进匣子的悬浮按钮", fabRecords(true).filter((r) => settings.fabTucked.includes(r.key)).map((record) => createPopButton(
+  if (isFeatureEnabled("tuck") && settings.fabQr.length > 0) {
+    addPopSection("收进匣子的悬浮按钮", fabRecords(true).filter((record) => fabAction(record.key) === "qr").map((record) => createPopButton(
       record.label,
       "悬浮按钮",
       () => {
@@ -432,6 +486,14 @@ function renderPopover() {
           triggerWandItem(item);
         },
       )));
+  }
+
+  if (isFeatureEnabled("quickReplies")) {
+    addPopSection("实用工具", [createPopButton(
+      "隐藏旧楼层",
+      `自动保留最近 ${settings.floorShortcut.keep} 层${settings.floorShortcut.editBefore ? " · 执行前编辑" : ""}`,
+      runFloorShortcut,
+    )]);
   }
 
   if (!host.children.length) {
@@ -548,9 +610,9 @@ function applyWandTuck() {
   const keys = tuckedWandKeys();
   let matched = 0;
   for (const item of wandItemList()) {
-    const tucked = isFeatureEnabled("tuck") && settings.entries.wand && keys.has(item.key);
-    item.element.classList.toggle("gc-wand-tucked", tucked);
-    if (tucked) matched++;
+    const hidden = isFeatureEnabled("tuck") && settings.entries.wand && wandAction(item.key) !== "";
+    item.element.classList.toggle("gc-wand-tucked", hidden);
+    if (hidden) matched++;
   }
   // 两个菜单共用同一份记录，用签名避免「换了一项但总数没变」时漏重绘。
   const signature = `${matched}#${[...keys].sort().join("|")}`;
@@ -649,19 +711,48 @@ function watchWandMenus() {
 
 // ---------- 快捷回复匣子 ----------
 
-function qrRecords() {
+function qrSetRecords() {
   const api = globalThis.quickReplyApi;
   if (!api?.settings) return [];
   const records = [];
   for (const config of [api.settings.config, api.settings.chatConfig, api.settings.charConfig]) {
+    const scope = config?.scope || "global";
     for (const link of config?.setList || []) {
-      for (const qr of link.set?.qrList || []) {
-        if (qr.isHidden) continue;
-        records.push({ key: `${link.set?.name ?? "?"}::${qr.label}`, qr, setName: link.set?.name ?? "?" });
-      }
+      const setName = link.set?.name ?? "?";
+      records.push({ setName, scope, link, boundAvatar: settings.qrBindings[setName] || "" });
     }
   }
   return records;
+}
+
+function qrRecords() {
+  const records = [];
+  for (const set of qrSetRecords()) {
+    for (const qr of set.link.set?.qrList || []) {
+      if (qr.isHidden) continue;
+      records.push({ key: `${set.setName}::${qr.label}`, qr, setName: set.setName, scope: set.scope, boundAvatar: set.boundAvatar });
+    }
+  }
+  return records;
+}
+
+function qrAvailable(record) {
+  return !record.boundAvatar || record.boundAvatar === currentAvatar();
+}
+
+function ensureCharacterQrBindings() {
+  const avatar = currentAvatar();
+  const config = globalThis.quickReplyApi?.settings?.charConfig;
+  if (!avatar || !config) return;
+  let changed = false;
+  for (const link of config.setList || []) {
+    const name = link.set?.name;
+    if (name && !Object.hasOwn(settings.qrBindings, name)) {
+      settings.qrBindings[name] = avatar;
+      changed = true;
+    }
+  }
+  if (changed) saveSettings();
 }
 
 function applyQrTuck() {
@@ -669,10 +760,11 @@ function applyQrTuck() {
     document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
     return;
   }
-  const keys = new Set(settings.qrTucked);
+  ensureCharacterQrBindings();
   const desired = new Set();
   for (const record of qrRecords()) {
-    if (keys.has(record.key) && record.qr.dom?.isConnected) {
+    // 默认接管并合并原生 QR；绑定到其它角色的记录同样不显示。
+    if (record.qr.dom?.isConnected) {
       record.qr.dom.classList.add("gc-qr-tucked");
       desired.add(record.qr.dom);
     }
@@ -738,21 +830,44 @@ function markFabDirty() {
   }, 300);
 }
 
+function fabAction(key) {
+  if (settings.fabTucked.includes(key)) return "fab";
+  if (settings.fabQr.includes(key)) return "qr";
+  if (settings.fabHidden.includes(key)) return "hidden";
+  return "";
+}
+
+function wandAction(key) {
+  if (settings.wandHidden.includes(key)) return "hidden";
+  if (settings.wandTucked.some((item) => item.key === key)) return "tuck";
+  return "";
+}
+
+function createTableCheck(kind, key, action, current) {
+  const label = createElement("label", "gc-table-check");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = current === action;
+  input.dataset.tableAction = kind;
+  input.dataset.key = key;
+  input.dataset.action = action;
+  input.title = current === action ? "再次点击放回原生位置" : action;
+  label.append(input);
+  return label;
+}
+
 function applyFabTuck() {
-  // 总开关/收拢关闭时恢复原生按钮；收拢到悬浮球但悬浮球单独关闭时也恢复，避免入口丢失。
-  if (!isFeatureEnabled("tuck") || (settings.entries.mode === "fab" && !isFeatureEnabled("fab"))) {
+  // 总开关/收拢关闭时恢复原生按钮；仅收拢到悬浮球的项目受悬浮球分开关影响。
+  if (!isFeatureEnabled("tuck")) {
     document.querySelectorAll(".gc-fab-tucked").forEach((el) => el.classList.remove("gc-fab-tucked"));
     return;
   }
-  const keys = new Set(settings.fabTucked);
   const desired = new Set();
   for (const record of fabRecords()) {
-    if (keys.has(record.key)) {
-      record.element.classList.add("gc-fab-tucked");
-      desired.add(record.element);
-    } else {
-      record.element.classList.remove("gc-fab-tucked");
-    }
+    const action = fabAction(record.key);
+    const hidden = action === "hidden" || action === "qr" || (action === "fab" && isFeatureEnabled("fab"));
+    record.element.classList.toggle("gc-fab-tucked", hidden);
+    if (hidden) desired.add(record.element);
   }
   // 只清理不该收起的元素，避免「先全删再加」每次都改动 DOM 触发 MutationObserver 死循环。
   document.querySelectorAll(".gc-fab-tucked").forEach((el) => {
@@ -784,15 +899,8 @@ function renderFabTray() {
   const tray = byId("gc-fab-tray");
   if (!tray) return;
   tray.replaceChildren();
-  const mode = settings.entries.mode;
-  if (mode !== "fab") {
-    const tip = mode === "qr" ? "悬浮按钮收在快捷回复里，请从发送键左侧的「匣」打开。" : "悬浮按钮已设为隐藏。到扩展设置可切换处理方式。";
-    tray.append(createElement("div", "gc-empty", tip));
-    return;
-  }
-  const keys = new Set(settings.fabTucked);
   // 打开胶囊时直接用缓存渲染，避免全量扫描造成点击延迟；缓存由设置面板操作和防抖重扫保持新鲜。
-  const records = fabRecords().filter((r) => keys.has(r.key));
+  const records = fabRecords().filter((record) => fabAction(record.key) === "fab");
   for (const record of records) {
     const bubble = createElement("button", "gc-fab-mini");
     bubble.type = "button";
@@ -866,31 +974,42 @@ function applyFabMiniSize() {
 
 // ---------- 自定义快捷输入执行 ----------
 
+function resolveQuickText(content) {
+  const raw = String(content || "");
+  const markerIndex = raw.indexOf(CURSOR_MARKER);
+  return {
+    text: raw.replaceAll(CURSOR_MARKER, ""),
+    cursor: markerIndex >= 0 ? markerIndex : raw.length,
+  };
+}
+
 async function executeCustomQuick(entry) {
   if (!isFeatureEnabled("quickReplies")) return;
-  const content = String(entry.content || "");
-  if (!content.trim()) throw new Error(`「${entry.label}」还没有填写内容`);
+  const rawContent = String(entry.content || "");
+  const { text, cursor } = resolveQuickText(rawContent);
+  if (!text.trim()) throw new Error(`「${entry.label}」还没有填写内容`);
   closePopover();
 
   if (entry.action === "command") {
-    if (!content.trim().startsWith("/")) throw new Error("执行指令的内容必须以 / 开头");
-    await executeSlashCommandsWithOptions(content);
+    if (!rawContent.trim().startsWith("/")) throw new Error("执行指令的内容必须以 / 开头");
+    await executeSlashCommandsWithOptions(rawContent);
     setStatus(`已执行快捷指令「${entry.label}」。`);
     return;
   }
 
   if (entry.action === "quiet") {
-    await sendMessageAsUser(content);
+    await sendMessageAsUser(text);
     setStatus(`已把「${entry.label}」写入当前聊天，未请求 AI。`);
     return;
   }
 
   const textarea = byId("send_textarea");
   if (!textarea) throw new Error("找不到酒馆输入框");
-  textarea.value = content;
+  textarea.value = text;
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
   textarea.dispatchEvent(new Event("change", { bubbles: true }));
   textarea.focus();
+  if (entry.action === "fill") textarea.setSelectionRange(cursor, cursor);
 
   if (entry.action === "send") {
     const sendButton = byId("send_but");
@@ -898,7 +1017,7 @@ async function executeCustomQuick(entry) {
     sendButton.click();
     setStatus(`已发送「${entry.label}」。`);
   } else {
-    setStatus(`已把「${entry.label}」填入输入框。`);
+    setStatus(`已把「${entry.label}」填入输入框，光标已定位。`);
   }
 }
 
@@ -927,6 +1046,29 @@ async function applyFloorVisibility(selector, unhide = false) {
   const count = chat.slice(start, end + 1).filter(Boolean).length;
   await hideChatMessageRange(start, end, unhide);
   return count;
+}
+
+async function runFloorShortcut() {
+  const keep = settings.floorShortcut.keep;
+  const end = chat.length - keep - 1;
+  if (end < 0) {
+    setStatus(`当前只有 ${chat.length} 层，无需隐藏；会保留最近 ${keep} 层。`);
+    return;
+  }
+
+  let selector = `0-${end}`;
+  if (settings.floorShortcut.editBefore) {
+    const value = globalThis.prompt("要隐藏哪些旧楼层？这里从 1 开始编号。", `1-${end + 1}`);
+    if (value === null) return;
+    const match = cleanText(value).match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!match) throw new Error("范围格式无效；例如 1-15");
+    const start = Number(match[1]) - 1;
+    const last = Number(match[2] ?? match[1]) - 1;
+    selector = `${start}-${last}`;
+  }
+  const count = await applyFloorVisibility(selector);
+  closePopover();
+  setStatus(`已隐藏 ${count} 个旧楼层，保留最近 ${keep} 层。`);
 }
 
 function registerFloorCommands() {
@@ -965,32 +1107,51 @@ function activeAutomations() {
   ].filter((item) => item.enabled && item.command.trim());
 }
 
+function automationDueKey(item, kind, messageIndex) {
+  const floor = messageIndex + 1;
+  if (item.trigger === "floor") {
+    const remainder = floor % item.every;
+    const isExact = remainder === 0;
+    const isAdjacent = item.adjacent && remainder === 1 && floor > 1;
+    if (!isExact && !isAdjacent) return "";
+    const segment = isExact ? floor : floor - 1;
+    return `${item.id}:floor:${segment}`;
+  }
+
+  const isUser = item.trigger === "userContains" || item.trigger === "userMissing";
+  if ((isUser && kind !== "sent") || (!isUser && kind !== "received")) return "";
+  const keyword = item.keyword.trim().toLocaleLowerCase();
+  if (!keyword || !chat[messageIndex]) return "";
+  const contains = String(chat[messageIndex].mes || "").toLocaleLowerCase().includes(keyword);
+  const matches = item.trigger.endsWith("Contains") ? contains : !contains;
+  return matches ? `${item.id}:message:${kind}:${messageIndex}` : "";
+}
+
 async function handleFloorEvent(kind, messageId) {
   if (!isEnabled()) return;
+  const messageIndex = Number.isInteger(messageId) ? messageId : chat.length - 1;
+  if (messageIndex < 0) return;
   const chatId = getCurrentChatId() || "none";
-  const token = `${chatId}:${kind}:${messageId ?? chat.length - 1}`;
+  const token = `${chatId}:${kind}:${messageIndex}`;
   if (token === lastFloorToken || automationRunning) return;
   lastFloorToken = token;
 
-  const items = activeAutomations().filter((item) => item.countMode === "all" || kind === "received");
+  const items = activeAutomations();
   if (!items.length) return;
   const state = chat_metadata.gadgetCasket ||= {};
-  const counts = state.automationCounts ||= {};
+  // 记录已经执行的楼层段/消息，10 与 11 楼只会执行一次，也不会因重复事件重发。
+  const runs = state.automationRuns ||= {};
   const due = [];
-
   for (const item of items) {
-    const next = Math.max(0, Number(counts[item.id]) || 0) + 1;
-    if (next >= item.every) {
-      counts[item.id] = 0;
-      due.push(item);
-    } else {
-      counts[item.id] = next;
-    }
+    const key = automationDueKey(item, kind, messageIndex);
+    if (!key || runs[key]) continue;
+    runs[key] = true;
+    due.push(item);
   }
-  saveMetadataDebounced();
   if (!due.length) return;
+  saveMetadataDebounced();
 
-  // 指令可能继续写入楼层；运行期间的事件不再计数，避免自触发循环。
+  // 指令可能继续写入楼层；运行期间的事件不再处理，避免自触发循环。
   automationRunning = true;
   try {
     for (const item of due) {
@@ -1019,6 +1180,12 @@ function migrateCharacterSettings(oldAvatar, newAvatar) {
     delete map[oldAvatar];
     changed = true;
   }
+  for (const [name, avatar] of Object.entries(settings.qrBindings)) {
+    if (avatar !== oldAvatar) continue;
+    settings.qrBindings[name] = newAvatar;
+    changed = true;
+  }
+  if (selectedQuickAvatar === oldAvatar) selectedQuickAvatar = newAvatar;
   if (changed) {
     saveSettings();
     refreshManager();
@@ -1147,65 +1314,133 @@ function syncSettingsControls() {
   document.querySelectorAll("#gc-panel [data-setting]").forEach((input) => {
     input.checked = Boolean(getSetting(input.dataset.setting));
   });
-  document.querySelectorAll("[data-gc-entry]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.gcEntry === settings.entries.mode);
-  });
   document.querySelectorAll('#gc-panel [data-setting^="features."]').forEach((input) => {
     input.disabled = !isEnabled();
     input.title = isEnabled() ? "" : "请先勾选标题左侧的万物匣子总开关";
   });
+  const floorKeep = document.querySelector("#gc-panel [data-floor-keep]");
+  if (floorKeep && Number(floorKeep.value) !== settings.floorShortcut.keep) floorKeep.value = String(settings.floorShortcut.keep);
   applyFabMiniSize();
 }
 
-function renderQuickList() {
-  const host = byId("gc-quick-list");
-  if (!host) return;
-  host.replaceChildren();
-  byId("gc-quick-scope-note").textContent = scopeNote(quickScope);
-  document.querySelectorAll("[data-gc-quick-scope]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.gcQuickScope === quickScope);
-  });
+function createOrderControls(kind, id) {
+  const group = createElement("span", "gc-order-actions");
+  for (const [direction, text, title] of [[-1, "↑", "上移"], [1, "↓", "下移"]]) {
+    const button = createElement("button", "gc-button menu_button", text);
+    button.type = "button";
+    button.title = title;
+    button.dataset.moveItem = kind;
+    button.dataset.id = id;
+    button.dataset.direction = String(direction);
+    group.append(button);
+  }
+  return group;
+}
 
-  const items = getCollection("quickReplies", quickScope) || [];
-  if (!items.length) {
-    host.append(createElement("div", "gc-empty", quickScope === "character" && !currentAvatar() ? "请先打开单角色聊天。" : "还没有项目，点击右上方「新增」。"));
+function createEditorTool(label, insertText, title) {
+  const button = createElement("button", "gc-button menu_button", label);
+  button.type = "button";
+  button.dataset.insertText = insertText;
+  button.title = title;
+  return button;
+}
+
+function createQuickCard(item, scope, avatar = "") {
+  const card = createElement("article", "gc-editor-item");
+  card.dataset.gcItem = "quick";
+  card.dataset.id = item.id;
+  card.dataset.scope = scope;
+  card.dataset.avatar = avatar;
+
+  const top = createElement("div", "gc-editor-top");
+  const label = createInput("label", item.label, "按钮名称");
+  label.setAttribute("aria-label", "按钮名称");
+  top.append(label, createCheck("showOnBar", "固定", item.showOnBar), createCheck("enabled", "启用", item.enabled));
+
+  const fields = createElement("div", "gc-editor-fields");
+  const content = createElement("textarea", "gc-textarea text_pole");
+  content.value = item.content;
+  content.dataset.field = "content";
+  content.placeholder = "支持真实换行；用 {{cursor}} 指定填入输入框后的光标位置";
+  content.spellcheck = false;
+  const contentField = createField("内容", content, true);
+  const tools = createElement("div", "gc-editor-tools");
+  tools.append(
+    createEditorTool("插入光标", CURSOR_MARKER, "填入输入框后，光标停在这个标记的位置"),
+    createEditorTool("换行", "\n", "在编辑框当前位置插入换行"),
+  );
+  contentField.append(tools);
+
+  const action = createElement("select", "gc-select text_pole");
+  action.dataset.field = "action";
+  for (const [value, text] of Object.entries(ACTIONS)) {
+    const option = createElement("option", "", text);
+    option.value = value;
+    option.selected = item.action === value;
+    action.append(option);
+  }
+  fields.append(contentField, createField("点击后的动作", action));
+
+  const bottom = createElement("div", "gc-editor-bottom");
+  const controls = createElement("span", "gc-item-controls");
+  controls.append(createOrderControls("quick", item.id), createDeleteButton("quick", item.id));
+  bottom.append(
+    createElement("span", "gc-item-kind", `${ACTIONS[item.action]} · ${item.showOnBar ? "显示在输入栏" : "仅在匣子"}`),
+    controls,
+  );
+  card.append(top, fields, bottom);
+  return card;
+}
+
+function renderQuickCharacterSelect() {
+  const select = byId("gc-character-select");
+  if (!select) return;
+  const list = Object.values(characters || {})
+    .filter((character) => character?.avatar)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
+  if (!list.some((character) => character.avatar === selectedQuickAvatar)) {
+    selectedQuickAvatar = currentAvatar() || list[0]?.avatar || "";
+  }
+  select.replaceChildren();
+  if (!list.length) {
+    const option = createElement("option", "", "暂无可选角色");
+    option.value = "";
+    select.append(option);
+    select.disabled = true;
     return;
   }
-
-  for (const item of items) {
-    const card = createElement("article", "gc-editor-item");
-    card.dataset.gcItem = "quick";
-    card.dataset.id = item.id;
-
-    const top = createElement("div", "gc-editor-top");
-    const label = createInput("label", item.label, "按钮名称");
-    label.setAttribute("aria-label", "按钮名称");
-    top.append(label, createCheck("showOnBar", "固定", item.showOnBar), createCheck("enabled", "启用", item.enabled));
-
-    const fields = createElement("div", "gc-editor-fields");
-    const content = createElement("textarea", "gc-textarea text_pole");
-    content.value = item.content;
-    content.dataset.field = "content";
-    content.placeholder = "输入文本，或以 / 开头的指令";
-    content.spellcheck = false;
-    const action = createElement("select", "gc-select text_pole");
-    action.dataset.field = "action";
-    for (const [value, text] of Object.entries(ACTIONS)) {
-      const option = createElement("option", "", text);
-      option.value = value;
-      option.selected = item.action === value;
-      action.append(option);
-    }
-    fields.append(createField("内容", content, true), createField("点击后的动作", action));
-
-    const bottom = createElement("div", "gc-editor-bottom");
-    bottom.append(
-      createElement("span", "gc-item-kind", `${ACTIONS[item.action]} · ${item.showOnBar ? "显示在输入栏" : "仅在匣子"}`),
-      createDeleteButton("quick", item.id),
-    );
-    card.append(top, fields, bottom);
-    host.append(card);
+  select.disabled = false;
+  for (const character of list) {
+    const option = createElement("option", "", `${character.name}${character.avatar === currentAvatar() ? "（当前）" : ""}`);
+    option.value = character.avatar;
+    option.selected = character.avatar === selectedQuickAvatar;
+    select.append(option);
   }
+}
+
+function renderQuickCollection(hostId, scope, avatar = "") {
+  const host = byId(hostId);
+  if (!host) return;
+  host.replaceChildren();
+  const items = getCollection("quickReplies", scope, false, avatar) || [];
+  if (!items.length) {
+    host.append(createElement("div", "gc-empty", scope === "character" && !avatar ? "请先打开单角色聊天。" : "还没有项目，点击「新增」。"));
+    return;
+  }
+  for (const item of items) host.append(createQuickCard(item, scope, avatar));
+}
+
+function renderQuickList() {
+  renderQuickCharacterSelect();
+  renderQuickCollection("gc-quick-global-list", "global");
+  renderQuickCollection("gc-quick-character-list", "character", selectedQuickAvatar);
+}
+
+function automationDescription(item) {
+  if (item.trigger === "floor") {
+    return `绝对楼层 ${item.every} 的倍数${item.adjacent ? "，兼容相邻下一层" : ""}`;
+  }
+  return `${AUTOMATION_TRIGGERS[item.trigger]}：${item.keyword || "未填写关键词"}`;
 }
 
 function renderAutomationList() {
@@ -1219,7 +1454,7 @@ function renderAutomationList() {
 
   const items = getCollection("automations", autoScope) || [];
   if (!items.length) {
-    host.append(createElement("div", "gc-empty", autoScope === "character" && !currentAvatar() ? "请先打开单角色聊天。" : "还没有项目，点击右上方「新增自动指令」。"));
+    host.append(createElement("div", "gc-empty", autoScope === "character" && !currentAvatar() ? "请先打开单角色聊天。" : "还没有项目，点击「新增」。"));
     return;
   }
 
@@ -1227,38 +1462,47 @@ function renderAutomationList() {
     const card = createElement("article", "gc-editor-item");
     card.dataset.gcItem = "auto";
     card.dataset.id = item.id;
+    card.dataset.scope = autoScope;
+    card.dataset.avatar = autoScope === "character" ? currentAvatar() : "";
 
     const top = createElement("div", "gc-editor-top");
-    const label = createInput("label", item.label, "自动指令名称");
-    label.setAttribute("aria-label", "自动指令名称");
+    const label = createInput("label", item.label, "指令名称");
+    label.setAttribute("aria-label", "指令名称");
     top.append(label, createCheck("enabled", "启用", item.enabled));
 
     const fields = createElement("div", "gc-editor-fields automation");
-    const every = document.createElement("input");
-    every.className = "gc-input text_pole";
-    every.type = "number";
-    every.min = "1";
-    every.step = "1";
-    every.value = String(item.every);
-    every.dataset.field = "every";
     const command = createInput("command", item.command, "/gc-hide last:1");
-    const countMode = createElement("select", "gc-select text_pole");
-    countMode.dataset.field = "countMode";
-    [["ai", "仅 AI 新楼层"], ["all", "用户 + AI 新楼层"]].forEach(([value, text]) => {
+    const trigger = createElement("select", "gc-select text_pole");
+    trigger.dataset.field = "trigger";
+    for (const [value, text] of Object.entries(AUTOMATION_TRIGGERS)) {
       const option = createElement("option", "", text);
       option.value = value;
-      option.selected = item.countMode === value;
-      countMode.append(option);
-    });
-    fields.append(
-      createField("间隔楼层数", every),
-      createField("斜杠指令", command),
-      createField("计数方式", countMode),
-    );
+      option.selected = item.trigger === value;
+      trigger.append(option);
+    }
+    fields.append(createField("斜杠指令", command, true), createField("发送条件", trigger));
+
+    if (item.trigger === "floor") {
+      const every = document.createElement("input");
+      every.className = "gc-input text_pole";
+      every.type = "number";
+      every.min = "1";
+      every.step = "1";
+      every.value = String(item.every);
+      every.dataset.field = "every";
+      fields.append(
+        createField("楼层倍数", every),
+        createField("相邻楼层", createCheck("adjacent", "允许 10–11、20–21 只触发一次", item.adjacent)),
+      );
+    } else {
+      const keyword = createInput("keyword", item.keyword, "不区分大小写");
+      fields.append(createField("关键词", keyword, true));
+    }
 
     const bottom = createElement("div", "gc-editor-bottom");
-    const description = `每 ${item.every} 个${item.countMode === "ai" ? " AI" : "新"}楼层执行`;
-    bottom.append(createElement("span", "gc-item-kind", description), createDeleteButton("auto", item.id));
+    const controls = createElement("span", "gc-item-controls");
+    controls.append(createOrderControls("auto", item.id), createDeleteButton("auto", item.id));
+    bottom.append(createElement("span", "gc-item-kind", automationDescription(item)), controls);
     card.append(top, fields, bottom);
     host.append(card);
   }
@@ -1268,51 +1512,72 @@ function renderWandManage() {
   const host = byId("gc-wand-manage");
   if (!host) return;
   host.replaceChildren();
-  const keys = tuckedWandKeys();
   let total = 0;
-  for (const [source, config] of Object.entries(WAND_SOURCES)) {
+  for (const source of ["extensions", "options"]) {
     const items = wandItems().filter((item) => item.source === source);
     if (!items.length) continue;
     total += items.length;
-    const group = createElement("div", "gc-manage-group");
-    group.append(createElement("div", "gc-pop-title", config.name));
+    host.append(createElement("div", "gc-table-group", source === "extensions" ? "拓展栏" : "原生工具栏"));
     for (const item of items) {
-      const label = createElement("label", "gc-check");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.checked = keys.has(item.key);
-      input.dataset.wandTuck = item.key;
-      label.append(input, createElement("span", "", item.label));
-      group.append(label);
+      const current = wandAction(item.key);
+      const row = createElement("div", "gc-table-row gc-wand-row");
+      row.append(createElement("span", "gc-table-name", item.label));
+      row.append(
+        createTableCheck("wand", item.key, "tuck", current),
+        createTableCheck("wand", item.key, "hidden", current),
+      );
+      row.title = item.label;
+      host.append(row);
     }
-    host.append(group);
   }
   if (!total) host.append(createElement("div", "gc-empty", "未检测到魔法棒或扩展菜单项目。"));
 }
 
-function renderQrManage() {
-  const host = byId("gc-qr-manage");
-  if (!host) return;
+function renderNativeQrSets(host, records) {
   host.replaceChildren();
-  if (!globalThis.quickReplyApi?.settings) {
-    host.append(createElement("div", "gc-empty", "未检测到 Quick Reply。"));
-    return;
-  }
-  const keys = new Set(settings.qrTucked);
-  const records = qrRecords();
   if (!records.length) {
-    host.append(createElement("div", "gc-empty", "当前没有启用的快捷回复组。"));
+    host.append(createElement("div", "gc-empty", "这个分组目前没有 QR。"));
     return;
   }
   for (const record of records) {
-    const label = createElement("label", "gc-check");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = keys.has(record.key);
-    input.dataset.qrTuck = record.key;
-    label.append(input, createElement("span", "", `${record.setName} / ${record.qr.label || `QR ${record.qr.id}`}`));
-    host.append(label);
+    const set = record.link.set;
+    const boundCharacter = characterForAvatar(record.boundAvatar);
+    const card = createElement("div", "gc-qr-native-set");
+    const head = createElement("div", "gc-qr-native-head");
+    const scope = record.scope === "character" ? "角色" : record.scope === "chat" ? "本聊天" : "全局";
+    head.append(createElement("strong", "", `${record.setName} · ${scope}`));
+
+    const bind = createElement("button", "gc-button menu_button", record.boundAvatar ? "解绑" : "绑定当前卡");
+    bind.type = "button";
+    bind.dataset.qrBind = record.setName;
+    if (record.boundAvatar && record.boundAvatar !== currentAvatar()) bind.textContent = "改绑当前卡";
+    bind.title = record.boundAvatar
+      ? `当前绑定：${boundCharacter?.name || record.boundAvatar}`
+      : "让这个 QR 组只在当前角色卡面出现";
+    head.append(bind);
+    card.append(head);
+
+    const labels = (set?.qrList || []).filter((qr) => !qr.isHidden).map((qr) => qr.label || `QR ${qr.id}`);
+    const binding = record.boundAvatar ? `绑定：${boundCharacter?.name || record.boundAvatar}` : "未限定角色";
+    card.append(createElement("div", "gc-qr-native-items", `${binding} · ${labels.length} 项${labels.length ? `：${labels.join("、")}` : ""}`));
+    host.append(card);
   }
+}
+
+function renderQrManage() {
+  const globalHost = byId("gc-qr-global-native");
+  const characterHost = byId("gc-qr-character-native");
+  if (!globalHost || !characterHost) return;
+  if (!globalThis.quickReplyApi?.settings) {
+    renderNativeQrSets(globalHost, []);
+    renderNativeQrSets(characterHost, []);
+    globalHost.firstElementChild.textContent = "未检测到 Quick Reply。";
+    return;
+  }
+  ensureCharacterQrBindings();
+  const records = qrSetRecords();
+  renderNativeQrSets(globalHost, records.filter((record) => record.scope !== "character" && !record.boundAvatar));
+  renderNativeQrSets(characterHost, records.filter((record) => record.scope === "character" || Boolean(record.boundAvatar)));
 }
 
 function renderFabManage() {
@@ -1324,15 +1589,17 @@ function renderFabManage() {
     host.append(createElement("div", "gc-empty", "未检测到其它扩展的悬浮按钮。"));
     return;
   }
-  const keys = new Set(settings.fabTucked);
   for (const record of records) {
-    const label = createElement("label", "gc-check");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = keys.has(record.key);
-    input.dataset.fabTuck = record.key;
-    label.append(input, createElement("span", "", record.label));
-    host.append(label);
+    const current = fabAction(record.key);
+    const row = createElement("div", "gc-table-row");
+    row.append(createElement("span", "gc-table-name", record.label));
+    row.append(
+      createTableCheck("fab", record.key, "fab", current),
+      createTableCheck("fab", record.key, "qr", current),
+      createTableCheck("fab", record.key, "hidden", current),
+    );
+    row.title = record.label;
+    host.append(row);
   }
 }
 
@@ -1345,11 +1612,12 @@ function refreshManager() {
   renderQrManage();
 }
 
-function addItem(kind) {
+function addItem(kind, requestedScope = "") {
   const isQuick = kind === "quick";
-  const scope = isQuick ? quickScope : autoScope;
+  const scope = isQuick ? requestedScope || "global" : autoScope;
+  const avatar = scope === "character" ? (isQuick ? selectedQuickAvatar : currentAvatar()) : "";
   const settingKey = isQuick ? "quickReplies" : "automations";
-  const collection = getCollection(settingKey, scope, true);
+  const collection = getCollection(settingKey, scope, true, avatar);
   if (!collection) {
     setStatus("请先打开一个单角色聊天，再新增角色专属项目。", true);
     globalThis.toastr?.warning?.("请先打开一个单角色聊天", DISPLAY_NAME);
@@ -1357,11 +1625,15 @@ function addItem(kind) {
   }
   collection.push(isQuick
     ? normalizeQuick({ label: "新快捷输入", content: "", action: "fill", enabled: true })
-    : normalizeAutomation({ label: "新自动指令", every: 3, command: "", countMode: "ai", enabled: false }));
+    : normalizeAutomation({ label: "新自动指令", every: 10, command: "", trigger: "floor", adjacent: true, enabled: false }));
   saveSettings();
   isQuick ? renderQuickList() : renderAutomationList();
   ensureSendBar();
   setStatus(isQuick ? "已新增快捷输入；勾选「固定」会直接显示在发送键左侧。" : "已新增自动指令；填写指令后再启用。");
+}
+
+function collectionForCard(card, kind) {
+  return getCollection(kind, card.dataset.scope || "global", false, card.dataset.avatar || currentAvatar()) || [];
 }
 
 function updateEditorField(target) {
@@ -1370,8 +1642,7 @@ function updateEditorField(target) {
   if (!card || !field) return;
   const isQuick = card.dataset.gcItem === "quick";
   const kind = isQuick ? "quickReplies" : "automations";
-  const scope = isQuick ? quickScope : autoScope;
-  const item = (getCollection(kind, scope) || []).find((entry) => entry.id === card.dataset.id);
+  const item = collectionForCard(card, kind).find((entry) => entry.id === card.dataset.id);
   if (!item) return;
 
   let value = target.type === "checkbox" ? target.checked : target.value;
@@ -1379,10 +1650,65 @@ function updateEditorField(target) {
   item[field] = value;
   saveSettings();
   if (isQuick && (field === "showOnBar" || field === "enabled" || field === "label")) ensureSendBar();
-  if (!isQuick && (field === "every" || field === "countMode")) renderAutomationList();
+  if (isQuick && field === "action") renderQuickList();
+  if (!isQuick && ["every", "trigger", "adjacent"].includes(field)) renderAutomationList();
+}
+
+function moveEditorItem(button) {
+  const card = button.closest("[data-gc-item]");
+  if (!card) return;
+  const isQuick = card.dataset.gcItem === "quick";
+  const kind = isQuick ? "quickReplies" : "automations";
+  const collection = collectionForCard(card, kind);
+  const index = collection.findIndex((item) => item.id === card.dataset.id);
+  const target = index + Number(button.dataset.direction);
+  if (index < 0 || target < 0 || target >= collection.length) return;
+  [collection[index], collection[target]] = [collection[target], collection[index]];
+  saveSettings();
+  isQuick ? renderQuickList() : renderAutomationList();
+  ensureSendBar();
+  setStatus("排序已保存。");
+}
+
+function insertEditorText(button) {
+  const textarea = button.closest("[data-gc-item]")?.querySelector("textarea[data-field=content]");
+  if (!textarea) return;
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? start;
+  textarea.setRangeText(button.dataset.insertText || "", start, end, "end");
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  textarea.focus();
 }
 
 function handleTuckChange(target) {
+  if (target.dataset.tableAction) {
+    const { tableAction: kind, key, action } = target.dataset;
+    const enabled = target.checked;
+    if (kind === "fab") {
+      settings.fabTucked = settings.fabTucked.filter((item) => item !== key);
+      settings.fabQr = settings.fabQr.filter((item) => item !== key);
+      settings.fabHidden = settings.fabHidden.filter((item) => item !== key);
+      if (enabled) {
+        const field = action === "fab" ? "fabTucked" : action === "qr" ? "fabQr" : "fabHidden";
+        settings[field].push(key);
+      }
+      saveSettings();
+      applyEntrySettings();
+      renderFabManage();
+    } else {
+      settings.wandHidden = settings.wandHidden.filter((item) => item !== key);
+      settings.wandTucked = settings.wandTucked.filter((item) => item.key !== key);
+      if (enabled) {
+        if (action === "hidden") settings.wandHidden.push(key);
+        else settings.wandTucked.push({ key, label: findWandItem(key)?.label || key });
+      }
+      saveSettings();
+      applyWandTuck();
+      renderWandManage();
+    }
+    setStatus(enabled ? "已更新按钮处理方式。" : "已放回原生位置。");
+    return true;
+  }
   if ("wandTuck" in target.dataset) {
     const key = target.dataset.wandTuck;
     if (target.checked) {
@@ -1427,19 +1753,42 @@ async function handlePanelClick(event) {
     switchPanelTab(button.dataset.gcTab);
     return;
   }
-  if (button.hasAttribute("data-gc-add-quick")) return addItem("quick");
-  if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
-  if (button.dataset.gcEntry) {
-    const mode = button.dataset.gcEntry;
-    if (settings.entries.mode !== mode) {
-      settings.entries.mode = mode;
-      saveSettings();
-      applyEntrySettings();
-      syncSettingsControls();
+  if (button.hasAttribute("data-gc-update")) return updateGadgetCasket(button);
+  if ("insertText" in button.dataset) return insertEditorText(button);
+  if (button.dataset.moveItem) return moveEditorItem(button);
+  if (button.dataset.qrBind) {
+    const name = button.dataset.qrBind;
+    const bound = settings.qrBindings[name] || "";
+    const avatar = currentAvatar();
+    if (bound && bound === avatar) {
+      // 空字符串是显式解绑标记，角色 QR 不会在下次同步时被自动绑回去。
+      settings.qrBindings[name] = "";
+      setStatus(`已解除「${name}」的角色绑定。`);
+    } else {
+      if (!avatar) {
+        setStatus("请先打开一个单角色聊天，再绑定 QR。", true);
+        return;
+      }
+      settings.qrBindings[name] = avatar;
+      setStatus(`已把「${name}」绑定到 ${currentCharacter()?.name || avatar}。`);
     }
-    setStatus(mode === "fab" ? "悬浮按钮收拢到右下角「匣」球。" : mode === "qr" ? "悬浮按钮收拢到快捷回复。" : "悬浮按钮已隐藏。");
+    saveSettings();
+    applyQrTuck();
+    renderQrManage();
+    if (!byId("gc-popover").hidden) renderPopover();
     return;
   }
+  if (button.hasAttribute("data-gc-floor-shortcut")) {
+    button.disabled = true;
+    try {
+      await runFloorShortcut();
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  if (button.hasAttribute("data-gc-add-quick")) return addItem("quick", button.dataset.gcAddQuick);
+  if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
   if (button.dataset.gcTheme) {
     const theme = button.dataset.gcTheme;
     if (["auto", "light", "dark"].includes(theme) && settings.fabStyle.theme !== theme) {
@@ -1450,20 +1799,16 @@ async function handlePanelClick(event) {
     setStatus(theme === "auto" ? "悬浮球配色：跟随酒馆主题。" : theme === "light" ? "悬浮球配色：浅色。" : "悬浮球配色：深色。");
     return;
   }
-  if (button.dataset.gcQuickScope) {
-    quickScope = button.dataset.gcQuickScope;
-    return renderQuickList();
-  }
   if (button.dataset.gcAutoScope) {
     autoScope = button.dataset.gcAutoScope;
     return renderAutomationList();
   }
   if (button.dataset.deleteItem) {
+    const card = button.closest("[data-gc-item]");
     const isQuick = button.dataset.deleteItem === "quick";
     const kind = isQuick ? "quickReplies" : "automations";
-    const scope = isQuick ? quickScope : autoScope;
-    const collection = getCollection(kind, scope);
-    const index = collection?.findIndex((item) => item.id === button.dataset.id) ?? -1;
+    const collection = card ? collectionForCard(card, kind) : [];
+    const index = collection.findIndex((item) => item.id === button.dataset.id);
     if (index < 0 || !globalThis.confirm("确定删除这个项目吗？此操作不会影响其他项目。")) return;
     collection.splice(index, 1);
     saveSettings();
@@ -1487,6 +1832,21 @@ async function handlePanelClick(event) {
 
 function handlePanelInput(event) {
   const target = event.target;
+  if (target.id === "gc-character-select") {
+    if (event.type !== "change") return;
+    selectedQuickAvatar = target.value;
+    renderQuickList();
+    return;
+  }
+  if (target.hasAttribute("data-floor-keep")) {
+    if (event.type !== "change") return;
+    settings.floorShortcut.keep = Math.min(200, Math.max(1, Math.round(Number(target.value) || 15)));
+    target.value = String(settings.floorShortcut.keep);
+    saveSettings();
+    if (!byId("gc-popover").hidden) renderPopover();
+    setStatus(`隐藏旧楼层时会保留最近 ${settings.floorShortcut.keep} 层。`);
+    return;
+  }
   if (target.dataset.setting) {
     if (event.type !== "change") return;
     setSetting(target.dataset.setting, target.checked);
@@ -1501,6 +1861,50 @@ function handlePanelInput(event) {
   if (!target.dataset.field) return;
   if (event.type === "input" && (target.type === "checkbox" || target.tagName === "SELECT" || target.dataset.field === "every")) return;
   updateEditorField(target);
+}
+
+async function loadManifestVersion() {
+  try {
+    const response = await fetch(new URL("../manifest.json", import.meta.url), { cache: "no-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const manifest = await response.json();
+    byId("gc-version").textContent = `Ver ${manifest.version}`;
+  } catch (error) {
+    byId("gc-version").textContent = "Ver 未知";
+    console.warn(`[${DISPLAY_NAME}] 版本号读取失败`, error);
+  }
+}
+
+async function updateGadgetCasket(button) {
+  button.disabled = true;
+  button.textContent = "检查中…";
+  setStatus("正在连接酒馆更新服务…");
+  try {
+    const response = await fetch("/api/extensions/update", {
+      method: "POST",
+      headers: getRequestHeaders(),
+      body: JSON.stringify({
+        extensionName: EXTENSION_ID.replace("third-party", ""),
+        global: extensionTypes[EXTENSION_ID] === "global",
+      }),
+    });
+    if (!response.ok) throw new Error(await response.text() || `HTTP ${response.status}`);
+    const data = await response.json();
+    if (data.isUpToDate) {
+      setStatus("万物匣子已是最新版本。");
+      globalThis.toastr?.success?.("万物匣子已是最新版本");
+    } else {
+      const commit = data.shortCommitHash ? `（${data.shortCommitHash}）` : "";
+      setStatus(`更新成功${commit}，即将刷新页面…`);
+      globalThis.toastr?.success?.("万物匣子更新成功，刷新后生效");
+      setTimeout(() => location.reload(), 1000);
+    }
+  } catch (error) {
+    reportError(error, "万物匣子更新失败");
+  } finally {
+    button.disabled = false;
+    button.replaceChildren(createElement("i", "fa-solid fa-rotate"), document.createTextNode(" 更新"));
+  }
 }
 
 function ensureExtensionControls() {
@@ -1557,7 +1961,7 @@ function applyFabVisibility() {
   const visible = isFeatureEnabled("fab");
   if (fab) fab.hidden = !visible;
   if (capsule) capsule.hidden = !visible;
-  if (!visible || settings?.entries?.mode !== "fab") closeFabTray();
+  if (!visible) closeFabTray();
   if (!visible && popAnchor === fab) closePopover();
 }
 
@@ -1580,7 +1984,7 @@ function applyEntrySettings() {
   if (casket?.hidden && popAnchor === casket) closePopover();
   if (!isFeatureEnabled("quickReplies") && !isFeatureEnabled("tuck")) closePopover();
   if (!byId("gc-popover")?.hidden) renderPopover();
-  if (isFeatureEnabled("fab") && settings.entries.mode === "fab") renderFabTray();
+  if (isFeatureEnabled("fab")) renderFabTray();
 }
 
 // ---------- 事件绑定 ----------
@@ -1601,7 +2005,7 @@ function bindEvents() {
     const tray = byId("gc-fab-tray");
     if (!tray) return;
     // 没有可展开的小球时，直接打开匣子弹层，避免在胶囊里显示一段空提示。
-    const hasMini = settings.entries.mode === "fab" && settings.fabTucked.length > 0;
+    const hasMini = settings.fabTucked.length > 0 && isFeatureEnabled("fab");
     if (!hasMini) {
       closeFabTray();
       togglePopover(fab);
@@ -1662,6 +2066,7 @@ function bindEvents() {
   });
   eventSource.on(event_types.CHAT_CHANGED, () => {
     lastFloorToken = "";
+    selectedQuickAvatar = currentAvatar();
     applyEntrySettings();
     refreshManager();
     scheduleImageScan();
@@ -1717,6 +2122,7 @@ async function initialize() {
     template.innerHTML = await response.text();
     document.body.append(template.content.cloneNode(true));
     applyFabVisibility();
+    loadManifestVersion();
 
     bindEvents();
     registerFloorCommands();

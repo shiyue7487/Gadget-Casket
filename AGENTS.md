@@ -22,18 +22,18 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.28`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.29`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
-- 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
-- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。面板参考原生 Quick Reply：粗体标题、`menu_button` / `text_pole` 原生控件与 `<hr>` 分隔，跟随酒馆皮肤，不再使用自绘深色卡片。顶部为五格分页按钮「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」（`data-gc-tab` + `switchPanelTab`，每次只显示一个 `data-gc-panel`）：QR 页放原生 QR 收拢与聚焦展开，悬浮球页放第三方悬浮按钮收拢，魔法棒页合并原生工具与扩展菜单，皮肤页集中 UI 主题、按钮外观与预览；自动指令、隐藏楼层、图像增强保留在底部默认折叠的「自动化与实用工具」`<details>` 中。
+- 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存。原生 QR 默认全部合并，`qrBindings` 按 QR 组名绑定角色；魔法棒逐项使用 `wandTucked` / `wandHidden`，悬浮按钮逐项使用 `fabTucked` / `fabQr` / `fabHidden`，旧 `entries.mode` 只用于首次迁移。自有全局/角色回复在 `quickReplies`，自动指令在 `automations`，隐藏旧楼层配置在 `floorShortcut`。
+- 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`。顶部依次为版本号/更新按钮与带大外框的五格导航「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」，选中项只使用当前主题强调色底色。快速回复页分开管理全局/角色回复，角色下拉默认当前卡，可编辑其它角色；QR 页分全局 QR、角色 QR、指令集、其他项目，原生 QR 自动折叠并默认合并，不再显示这两个旧开关。悬浮球与魔法棒均为逐项互斥表格，「收纳」可找回，「隐藏」无入口。
 - 总开关与三个分开关：`enabled`（默认 true）控制整体启停，入口是抽屉标题左侧的方框 `#gc-master-toggle`（`input[type=checkbox]`，在 `ensureExtensionControls` 里生成，点击时 `stopPropagation` 防止连带展开/收起抽屉）；`features.quickReplies` / `features.tuck` / `features.fab` 分别放在快速回复、QR、悬浮球页；`features.tuck` 是 QR / 悬浮球 / 魔法棒共享的收拢总开关。总关时隐藏自有 UI、释放全部 `.gc-wand-tucked` / `.gc-qr-tucked` / `.gc-fab-tucked`、停用自动指令和图像增强，三个分开关禁用但配置保留；单独关 `fab` 时，模式为收拢到悬浮球的第三方按钮必须恢复原生显示，避免入口丢失。同步设置控件时必须限定 `#gc-panel [data-setting]`，不能用全局选择器（`enabled` 会与其它扩展冲突）。
 - 右下角入口展开时，收拢的第三方悬浮按钮位于上方的竖向胶囊 `#gc-fab-capsule` 内；万物匣子自己的圆球 `#gc-fab` 独立位于胶囊下方，两者通过 `right: calc(18px + var(--gc-fab-size) / 2); transform: translateX(50%)` 保证所有尺寸与 DPR 下严格居中对齐、间距 10px。视觉模仿性能检测的哑光细虚线风格：深色为 `rgb(30 33 48 / var(--gc-fab-opacity))` + 柔紫边/虚线/图标 `#b7a6d6`，浅色为暖奶白 `rgb(249 245 238 / var(--gc-fab-opacity))` + 藕粉边/虚线/图标 `#8f6789`，支持 `fabStyle.theme`（`auto` 跟随酒馆主题 / `light` / `dark`）。收起时只显示「匣」球，胶囊无背景、边框、padding 或模糊；展开后胶囊使用 `::after` 绘制 `inset: 3px` 内虚线框，内部按钮仅保留原图标，四周透明，不加灰色球底、圆形边框、磨砂、阴影或高光，图标颜色继承 `--gc-fab-ink`，图片图标裁圆显示。单图标时胶囊为正圆，多图标时略收紧行高（`0.84 × --gc-fab-size`）。`--gc-fab-size` 控制匣球与胶囊小球的统一尺寸；球内为内联 SVG 线框匣子图标（`stroke-width="2"`）。皮肤预览同步展示上方胶囊与下方独立匣球。酒馆的 `body.no-blur *` 会清空模糊，匣球与胶囊用 `!important` 保留轻磨砂。
-- `entries.mode` 是**其它扩展的悬浮按钮**（如性能检测 `#pcFab`、双马尾 `#twintail-floating-fab`）的处理方式三选一：`fab`（收起后从右下角「匣」球展开胶囊小球执行）/ `hidden`（直接隐藏，无入口）/ `qr`（当作 QR 项从发送键左侧卡面匣执行）。它不是魔法棒菜单项或 QR 的入口开关；魔法棒/QR 的收拢由 `entries.wand` / `entries.qr` 独立控制（旧功能保留）。`mode` 非法时归一化为 `fab`；旧字段 `entries.fab` 保留兼容但不再使用。
+- 其它扩展悬浮按钮按 key 逐项处理：`fabTucked` 收进右下角胶囊、`fabQr` 移到卡面 QR 匣子、`fabHidden` 彻底隐藏；同一 key 只能在一个数组中，再点已选项恢复原生位置。旧版 `entries.mode=qr/hidden` 会把旧 `fabTucked` 全量迁移到对应新数组，随后逐项管理。
 - 悬浮按钮通过 `fabRecords(force)` 检测：`button/[role=button]/a` 中 `position: fixed`、边长 20~90px、排除自身与 `#options`/`#extensionsMenu`。结果用 `fabCache` 缓存；`scheduleSync` 里 `applyFabTuck` 走缓存不重扫（避免消息流期间每帧全量 `getComputedStyle` 卡顿），DOM 变化时 `markFabDirty` 只设 300ms 防抖重扫，打开胶囊/设置面板时 `force=true` 强制刷新。key 为 `id:<id>` 或 `el:<tag>.<class>[<label>]`；勾选结果存 `fabTucked`。已收起的按钮被 `display:none`（`.gc-fab-tucked`），检测时放宽尺寸检查以便能重新显示。球与小球共用 `--gc-fab-size`。`fabStyle.autoSize` 默认开启，尺寸为 `clamp(24px, 4.4vw, 48px)`（与性能检测一致，最小 24px、桌面最大 48px）；关闭后使用 `fabMiniSize`（24~48，默认 48）。`fabStyle.opacity`（20~96，默认 88）与 `fabStyle.blur`（0~24，默认 8）控制底色不透明度与轻磨砂，`fabStyle.theme`（`auto` / `light` / `dark`，默认 `auto`）控制浅/深色配色，第三格预览和真实球同步更新。未改过旧玻璃默认（`opacity: 34, blur: 16` 且无 `theme`）会自动迁移为哑光默认（`88 / 8`）。
 - **防 MutationObserver 反馈循环**：`applyFabTuck`/`applyQrTuck` 只在状态确实变化时才增删 class（不再「先全删再加」），`ensureSendBar` 用签名判断是否需要重建 pin 按钮；否则每次 `scheduleSync` 都会改 DOM 触发自身 observer 死循环，主线程被打满、点击胶囊延迟数百毫秒。`renderFabTray` 打开胶囊时用缓存 `fabRecords()` 而非强制重扫，点击处理约 1~2ms。胶囊使用 `contain: layout style` 隔离布局；展开不使用动画，不缩放匣球。
 - **魔法棒镜像块间距**：`.gc-wand-block` 必须带 `extension_container` 类（该基类是 `display:contents`），子行才能匹配酒馆原生选择器 `#extensionsMenu>.extension_container>div`，从而继承原生项的 padding/column-gap/字号/透明度/hover——这是间距与原生项一致的关键；不要再手动补 padding（会与原生叠加）。块分隔线用显式 `<hr class="gc-wand-sep">`（`display:contents` 元素上的伪元素不渲染）。收拢入口「更多按钮（N）」与「收入匣子」的图标用 `fa-solid fa-ellipsis`（三个点），通过 `createWandRow(item, label, iconOverride)` 第三参数注入；镜像项保留各自原图标。
 - **实测 DOM 变更开销**（2026-12-20，本机 SillyTavern 1.18.0，临时打点后已还原）：300 节点批量插入约 1.0~1.7ms；`domObserver` 回调约 0.00~0.10ms（300 次变更合并为 1 次回调）；全量悬浮按钮扫描（`fabRecords` 的 `getComputedStyle` 遍历）约 11.6ms / 4749 个元素，但有 300ms 防抖 + `fabCache` 缓存，不在消息流每帧执行。结论：常规聊天几乎无额外开销，最贵的全量扫描被防抖挡住。
-- 自动指令计数：当前聊天 `chat_metadata.gadgetCasket.automationCounts`，通过 `saveMetadataDebounced()` 保存
+- 自动指令执行记录：当前聊天 `chat_metadata.gadgetCasket.automationRuns`，通过 `saveMetadataDebounced()` 保存。楼层使用整个聊天的 1 基绝对序号；倍数楼层与相邻下一层共用执行 key，避免 10–11 重复执行。
 - 角色专属配置键：角色 `avatar` 文件名；监听 `CHARACTER_RENAMED` 迁移
 - 远端仓库：`https://github.com/shiyue7487/Gadget-Casket`（`origin`，当前只有 `dev` 分支；`main` 等用户要求转正时再建）
 
@@ -42,13 +42,13 @@
 - 魔法棒保持原生按钮与菜单；被收起的菜单项 CSS 隐藏，从菜单顶部「更多按钮」展开镜像执行，点「收入匣子」收回，菜单关闭时自动复位。同步时不能无变化重建这些按钮；展开/收回后要刷新原生 Popper 定位。
 - 收纳覆盖两个菜单，都走同一套记录与管理面板：`#options .options-content > a`（界面上叫「原生工具栏」，键为 `id` 或文字）和 `#extensionsMenu > div`（界面上叫「魔法棒」，即用户说的拓展工具栏，键加 `ext:` 前缀）。两者各自在菜单顶部生成「更多按钮」。
 - 扩展菜单项多为 `div`，真正的点击监听挂在内部的 `.list-group-item` 上（如 `#send_picture`、`#token_counter`、`#ttsExtensionMenuItem`、`#translate_chat` 都是 `list-group-item flex-container flexGap5`，**不一定带 `interactable`**）。镜像点击必须向内找：`.list-group-item.interactable` → `.list-group-item` → `.interactable` → 容器本身；只命中容器会导致事件不向下传播、点了没反应。镜像行在 `.gc-wand-block` 里匹配不到原生菜单项的 padding/column-gap 选择器，须显式补 `padding: 5px`、`column-gap: 10px`、`align-items: baseline`、`opacity:0.5 + hover:1`，否则「更多按钮」展开后挤在一起。扩展项必须派发完整指针序列（pointerdown → mousedown → pointerup → mouseup → click），只发 `click` 对监听 pointerdown 的扩展无效。
-- 快捷回复栏保持原生显示；被收起的 QR 从紧贴发送键左侧的当前角色卡面圆形入口弹层执行（无角色或加载失败回退默认头像）；弹层复用原生 `popup` / `menu_button` 跟随当前皮肤（`quickReplyApi` 解析 `qr.execute`，CSS 隐藏原按钮）。卡面「匣」按钮左侧用一条分隔竖线与 QR 按钮隔开。
-- 可选「快捷回复只在点输入框时显示」（`qrBar.focusOnly`，默认关闭，开关在设置第 2 格「快捷回复」）。开启后 `<body>` 加 `gc-qr-focus-only`，CSS 用 `!important` 把 `#qr--bar` 压成 `max-height:0 / opacity:0 / overflow:hidden / pointer-events:none`，仅在 `#send_form:focus-within` 时恢复展开；这样能压过主题里只改 `max-height` 却漏掉 `overflow`/`opacity` 的冲突规则（否则会出现 QR 条塌缩但仍可见、盖住输入框的现象）。
-- 自定义快捷输入勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现；不搬动第三方扩展 DOM。
+- 原生 QR 默认全部合并到发送键左侧的卡面匣子，通过 `quickReplyApi` 公开配置与 `qr.execute` 执行，不修改 QR 源码。`qrBindings[setName]` 可绑定单张角色卡；角色配置首次出现时自动绑定当前卡，显式空字符串表示用户解绑，不能再次自动绑回。角色改名时同步迁移绑定。
+- 原生 QR 按钮自动折叠是默认行为（`qrBar.focusOnly=true`），不再提供开关。`<body>` 使用 `gc-qr-focus-only`，仅输入区 `focus-within` 时展开原生 QR 条，继续保留主题冲突所需的 `!important` 规则。
+- 自定义快捷输入分全局/角色数组，角色下拉默认当前卡；新增、编辑、删除与上下排序都以编辑器卡片的 scope/avatar 为准。勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现。文本支持真实换行和 `{{cursor}}` 标记，填入输入框后通过 `setSelectionRange` 定位光标。
 - 酒馆助手写入的原生 QR 与原生 QR 通过同一套 API 枚举收纳；未暴露 API 的扩展快捷输入不做收纳。
 - 自有快捷输入支持：填入输入框、发送并生成、仅写入楼层、执行斜杠指令。
-- `/gc-hide`、`/gc-unhide` 支持单楼层、范围、`last:N`、`all`；编号从 0 开始。隐藏不是删除。
-- 间隔指令只监听 `MESSAGE_SENT` / `MESSAGE_RECEIVED`，不能用 RENDERED 事件计数；需要运行锁与同楼层去重。
+- `/gc-hide`、`/gc-unhide` 支持单楼层、范围、`last:N`、`all`；编号从 0 开始。隐藏不是删除。卡面匣子另有「隐藏旧楼层」快捷项，默认直接保留最近 `floorShortcut.keep` 层；`editBefore=true` 时先弹出从 1 开始编号的范围确认。
+- 自动指令只监听 `MESSAGE_SENT` / `MESSAGE_RECEIVED`。条件为绝对楼层倍数、用户输入含/不含关键词、AI 回复含/不含关键词；关键词不区分大小写。楼层倍数默认允许相邻下一层补触发，`automationRuns` 对楼层段和消息去重，并保留运行锁防止自触发循环。
 - 高清头像和保色默认关闭。保色只补偿祖先上明确检测到的 `invert + hue-rotate(180deg)`，不承诺适配任意复合滤镜。
 - 高清头像替换出的原图 URL 必须带 `?file=<文件名>` 参数：酒馆原生 `.mes .avatar` 点击处理器用 `src.substring(src.lastIndexOf('=') + 1)` 取文件名，没有 `=` 会拼出死链导致点开头像失败。
 - 收起的悬浮按钮从胶囊小球执行时，必须转发完整指针序列（复用 `simulatePointerClick`）到原按钮，单发 `click()` 对监听 pointerdown 的扩展无效。胶囊小球图标克隆原按钮的 `img`/`svg`，无则取文字首字。悬浮按钮多为延迟注入，初始化后 1.5s / 4s 各重扫一次并随 DOM 变化 `applyFabTuck()`。
@@ -97,3 +97,4 @@
 - 万物匣子 Gadget-Casket（2026-12-20）：修复 dev.25 总开关改造误把发送键左侧卡面小图标在无内容时也隐藏的问题；恢复卡面入口常驻，仅总关、或「自定义快速回复」与「快速收拢」两个分开关都关闭时隐藏。版本 dev.26；本机 SillyTavern 1.18.0 实测：初始显示、总关隐藏、仅关自定义回复仍显示、两个分开关同关隐藏、全部恢复后重新显示。
 - 万物匣子 Gadget-Casket（2026-12-20）：按用户要求把总开关从面板顶部那行挪到抽屉标题左侧，只保留一个 16px 方框 `#gc-master-toggle`，点方框即时启停且不会连带展开/收起抽屉；面板内同步提示。版本 dev.27；本机 SillyTavern 1.18.0 实测方框在「万物匣子 · 测试版」左侧（间距 8px），点击后 13 个收拢项释放、悬浮球隐藏、三个分开关禁用，再点全部恢复且抽屉保持展开，控制台无本扩展异常。
 - 万物匣子 Gadget-Casket（2026-12-20）：参照酒馆助手顶部图标分页，把设置改为五格按钮「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」；QR 页独立放原生 QR 收拢与聚焦展开，悬浮球页放第三方悬浮按钮处理与悬浮球启停，魔法棒页合并原生工具和扩展菜单，皮肤页集中 UI 主题、按钮样式和预览；自动化与实用工具继续折叠保留。版本 dev.28；本机 SillyTavern 1.18.0 实测五格每次只显示对应页、当前页高亮，QR 聚焦开关、悬浮球释放/恢复、魔法棒 12 项收拢/恢复、皮肤主题切换均正常，最终原设置全部恢复。
+- 万物匣子 Gadget-Casket（2026-12-20）：设置顶部加入版本号/更新按钮与 boxed 五格导航，修正选中主题底色优先级；快速回复完成全局/角色双列表、角色下拉、上下排序、换行和 `{{cursor}}` 光标定位；原生 QR 默认接合并支持单卡绑定；悬浮球/魔法棒改逐项互斥表格；自动指令改绝对楼层、相邻段去重及用户/AI 关键词条件；卡面匣子加入隐藏旧楼层快捷项。版本 dev.29；本机 SillyTavern 1.18.0 实测排序与角色新增/编辑/删除、真实光标位置、QR 绑定/解绑、表格互斥与恢复、版本重载持久化、隐藏旧楼层无楼层可改时的安全路径，并通过内存测试核对旧配置迁移与 10–11 楼去重。测试项及输入草稿均已清理；更新按钮未实际点击（避免更新覆盖本地文件），自动指令未做真实 AI 生成的端到端测试。
