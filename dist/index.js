@@ -1120,6 +1120,23 @@ function applyAppearance(retry = false) {
 
 // ---------- 管理面板 ----------
 
+// 五格分页：快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤。
+function switchPanelTab(tab) {
+  if (!["quick", "qr", "fab", "wand", "skin"].includes(tab)) return;
+  document.querySelectorAll("#gc-panel [data-gc-panel]").forEach((section) => {
+    section.hidden = section.dataset.gcPanel !== tab;
+  });
+  document.querySelectorAll("#gc-panel [data-gc-tab]").forEach((button) => {
+    const active = button.dataset.gcTab === tab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
+  // 切到收拢管理页时刷新一次，保证其它扩展后加的按钮也能出现。
+  if (tab === "fab") renderFabManage();
+  if (tab === "wand") renderWandManage();
+  if (tab === "qr") renderQrManage();
+}
+
 function syncSettingsControls() {
   const master = byId("gc-master-toggle");
   if (master) {
@@ -1406,6 +1423,10 @@ async function handlePanelClick(event) {
   const button = event.target.closest("button");
   if (!button) return;
 
+  if (button.dataset.gcTab) {
+    switchPanelTab(button.dataset.gcTab);
+    return;
+  }
   if (button.hasAttribute("data-gc-add-quick")) return addItem("quick");
   if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
   if (button.dataset.gcEntry) {

@@ -297,6 +297,12 @@
   .gc-section-toggle input:disabled + span { opacity: .45; }
   #gc-panel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--SmartThemeBorderColor); }
   .gc-intro { margin: 0 0 12px; font-size: .85em; line-height: 1.65; opacity: .7; }
+  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; }
+  #gc-panel .gc-tab-grid button.menu_button { width: 100%; min-width: 0; }
+  .gc-tab-button { display: flex; min-height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; font-size: .85em; }
+  .gc-tab-button.active { border-color: var(--SmartThemeEmColor); color: var(--SmartThemeEmColor); background: color-mix(in srgb, var(--SmartThemeEmColor) 16%, transparent); }
+  .gc-tab-button i { flex: none; }
+  .gc-settings-section[hidden] { display: none !important; }
   .gc-settings-section { margin: 0; }
   .gc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
   .gc-section-head h2 { margin: 0; font-size: 1em; font-weight: 700; }
@@ -368,6 +374,8 @@
     .gc-editor-fields, .gc-editor-fields.automation { grid-template-columns: 1fr; }
     .gc-field.full { grid-column: auto; }
     .gc-pin-button { max-width: 84px; }
+    .gc-tab-grid { gap: 3px; }
+    .gc-tab-button { flex-direction: column; gap: 2px; padding: 5px 2px; font-size: .75em; }
   }
 </style>
 
@@ -385,11 +393,19 @@
 </section>
 
 <div id="gc-panel">
-  <p class="gc-intro">常用入口留在原位，不常用的收进匣子。以下修改会立即保存，控件与配色跟随当前酒馆皮肤。标题左侧的方框是总开关。</p>
+  <p class="gc-intro">点击上方五格切换设置，修改会立即保存。标题左侧的方框是万物匣子总开关。</p>
 
-  <section class="gc-settings-section" aria-labelledby="gc-quick-title">
+  <nav class="gc-tab-grid" role="tablist" aria-label="万物匣子设置分类">
+    <button class="menu_button gc-tab-button active" type="button" role="tab" aria-selected="true" data-gc-tab="quick"><i class="fa-solid fa-bolt" aria-hidden="true"></i><span>快速回复</span></button>
+    <button class="menu_button gc-tab-button" type="button" role="tab" aria-selected="false" data-gc-tab="qr"><i class="fa-solid fa-qrcode" aria-hidden="true"></i><span>QR</span></button>
+    <button class="menu_button gc-tab-button" type="button" role="tab" aria-selected="false" data-gc-tab="fab"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>悬浮球</span></button>
+    <button class="menu_button gc-tab-button" type="button" role="tab" aria-selected="false" data-gc-tab="wand"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>魔法棒</span></button>
+    <button class="menu_button gc-tab-button" type="button" role="tab" aria-selected="false" data-gc-tab="skin"><i class="fa-solid fa-palette" aria-hidden="true"></i><span>皮肤</span></button>
+  </nav>
+
+  <section class="gc-settings-section" data-gc-panel="quick" role="tabpanel" aria-labelledby="gc-quick-title">
     <div class="gc-section-head">
-      <h2 id="gc-quick-title">1. 自定义快速回复</h2>
+      <h2 id="gc-quick-title">自定义快速回复</h2>
       <div class="gc-section-actions">
         <label class="gc-section-toggle"><input type="checkbox" data-setting="features.quickReplies"><span>启用</span></label>
         <button class="gc-button menu_button" type="button" data-gc-add-quick>新增</button>
@@ -404,46 +420,44 @@
     <p class="gc-card-note">「固定」显示在发送键左侧，其余收在卡面匣子。支持填入输入框、发送并生成、仅写入楼层和执行斜杠指令。</p>
   </section>
 
-  <hr>
-
-  <section class="gc-settings-section" aria-labelledby="gc-tuck-title">
+  <section class="gc-settings-section" data-gc-panel="qr" role="tabpanel" aria-labelledby="gc-qr-title" hidden>
     <div class="gc-section-head">
-      <h2 id="gc-tuck-title">2. 快速收拢</h2>
-      <label class="gc-section-toggle"><input type="checkbox" data-setting="features.tuck"><span>启用</span></label>
+      <h2 id="gc-qr-title">QR 快捷回复</h2>
+      <label class="gc-section-toggle"><input type="checkbox" data-setting="features.tuck"><span>启用收拢</span></label>
     </div>
-
-    <div class="gc-subsection">
-      <div class="gc-subhead"><span>原生工具与魔法棒</span></div>
-      <label class="gc-check"><input type="checkbox" data-setting="entries.wand"><span>启用菜单收拢<small>被收起项目从对应菜单顶部「更多按钮」临时展开。</small></span></label>
-      <div class="gc-editor-list" id="gc-wand-manage"></div>
-    </div>
-
-    <div class="gc-subsection">
-      <div class="gc-subhead"><span>快捷回复</span></div>
-      <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>启用快捷回复收拢<small>收起的 QR 从发送键左侧的角色卡面匣子执行。</small></span></label>
-      <label class="gc-check"><input type="checkbox" data-setting="qrBar.focusOnly"><span>快捷回复只在点输入框时显示<small>平时把快捷回复整条收起；点进输入区才展开，避免空闲时压住输入框。</small></span></label>
-      <div class="gc-editor-list" id="gc-qr-manage"></div>
-    </div>
-
-    <div class="gc-subsection">
-      <div class="gc-subhead"><span>悬浮球快速收拢</span></div>
-      <span class="gc-entry-label">检测到其它扩展的悬浮按钮时</span>
-      <div class="gc-scope gc-entry-group" aria-label="悬浮按钮处理方式">
-        <button class="menu_button" type="button" data-gc-entry="fab">收拢到悬浮球</button>
-        <button class="menu_button" type="button" data-gc-entry="qr">收拢到快捷回复</button>
-        <button class="menu_button" type="button" data-gc-entry="hidden">直接隐藏</button>
-      </div>
-      <div class="gc-editor-list" id="gc-fab-manage"></div>
-      <p class="gc-card-note">勾选后放入右下角上方的胶囊；点击下方独立的「匣」球展开，再点对应图标即可执行。</p>
-    </div>
+    <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>启用快捷回复收拢<small>收起的 QR 从发送键左侧的角色卡面匣子执行。</small></span></label>
+    <label class="gc-check"><input type="checkbox" data-setting="qrBar.focusOnly"><span>快捷回复只在点输入框时显示<small>平时把快捷回复整条收起；点进输入区才展开，避免空闲时压住输入框。</small></span></label>
+    <div class="gc-editor-list" id="gc-qr-manage"></div>
+    <p class="gc-card-note">「启用收拢」同时控制 QR、悬浮球和魔法棒的原位恢复；关闭后这些原生入口都会放回。</p>
   </section>
 
-  <hr>
-
-  <section class="gc-settings-section" aria-labelledby="gc-skin-title">
+  <section class="gc-settings-section" data-gc-panel="fab" role="tabpanel" aria-labelledby="gc-fab-title" hidden>
     <div class="gc-section-head">
-      <h2 id="gc-skin-title">3. 悬浮球与皮肤</h2>
+      <h2 id="gc-fab-title">悬浮球</h2>
       <label class="gc-section-toggle"><input type="checkbox" data-setting="features.fab"><span>启用悬浮球</span></label>
+    </div>
+    <span class="gc-entry-label">检测到其它扩展的悬浮按钮时</span>
+    <div class="gc-scope gc-entry-group" aria-label="悬浮按钮处理方式">
+      <button class="menu_button" type="button" data-gc-entry="fab">收拢到悬浮球</button>
+      <button class="menu_button" type="button" data-gc-entry="qr">收拢到快捷回复</button>
+      <button class="menu_button" type="button" data-gc-entry="hidden">直接隐藏</button>
+    </div>
+    <div class="gc-editor-list" id="gc-fab-manage"></div>
+    <p class="gc-card-note">勾选后放入右下角上方的胶囊；点击下方独立的「匣」球展开，再点对应图标即可执行。单独关闭悬浮球会放回收进球里的按钮。</p>
+  </section>
+
+  <section class="gc-settings-section" data-gc-panel="wand" role="tabpanel" aria-labelledby="gc-wand-title" hidden>
+    <div class="gc-section-head">
+      <h2 id="gc-wand-title">魔法棒与原生工具</h2>
+      <label class="gc-section-toggle"><input type="checkbox" data-setting="entries.wand"><span>启用菜单收拢</span></label>
+    </div>
+    <p class="gc-card-note">原生工具栏和扩展魔法棒统一在这里勾选；被收起项目可从对应菜单顶部「更多按钮」临时展开。</p>
+    <div class="gc-editor-list" id="gc-wand-manage"></div>
+  </section>
+
+  <section class="gc-settings-section" data-gc-panel="skin" role="tabpanel" aria-labelledby="gc-skin-title" hidden>
+    <div class="gc-section-head">
+      <h2 id="gc-skin-title">皮肤 · UI 主题与按钮</h2>
     </div>
     <span class="gc-entry-label">悬浮球配色</span>
     <div class="gc-scope gc-theme-group" aria-label="悬浮球配色模式">
