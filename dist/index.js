@@ -24,6 +24,8 @@ const ACTIONS = {
   command: "执行指令",
 };
 const DEFAULT_SETTINGS = {
+  enabled: true,
+  features: { quickReplies: true, tuck: true, fab: true },
   entries: { wand: true, qr: true, fab: true, mode: "fab" },
   wandTucked: [],
   qrTucked: [],
@@ -90,6 +92,12 @@ function normalizeSettings(value) {
   const entries = { ...DEFAULT_SETTINGS.entries, ...asObject(source.entries) };
   if (!["qr", "hidden", "fab"].includes(entries.mode)) entries.mode = "fab";
   return {
+    enabled: source.enabled !== false,
+    features: {
+      quickReplies: source.features?.quickReplies !== false,
+      tuck: source.features?.tuck !== false,
+      fab: source.features?.fab !== false,
+    },
     entries,
     wandTucked: Array.isArray(source.wandTucked)
       ? source.wandTucked.filter((item) => item && typeof item.key === "string").map((item) => ({ key: String(item.key), label: String(item.label || "") }))
@@ -144,6 +152,14 @@ function reportError(error, prefix = DISPLAY_NAME) {
   const message = error instanceof Error ? error.message : String(error);
   setStatus(`${prefix}：${message}`, true);
   globalThis.toastr?.error?.(message, prefix);
+}
+
+function isEnabled() {
+  return settings?.enabled !== false;
+}
+
+function isFeatureEnabled(feature) {
+  return isEnabled() && settings?.features?.[feature] !== false;
 }
 
 function getSetting(path) {
@@ -266,7 +282,7 @@ function ensureSendBar() {
     }
     slot.dataset.signature = pinSignature;
   }
-  bar.hidden = !pinned.length;
+  bar.hidden = !isFeatureEnabled("quickReplies") || !pinned.length;
 
   let casket = byId("gc-qr-casket");
   if (!casket) {
@@ -299,8 +315,14 @@ function ensureSendBar() {
   };
   casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
   casket.setAttribute("aria-label", casket.title);
-  // 卡面匣在「快捷回复匣子」开启、或悬浮按钮选择「收拢到快捷回复」时显示。
-  casket.hidden = !settings.entries.qr && settings.entries.mode !== "qr";
+  // 有自定义快捷输入、已收拢 QR 或收拢到卡面的悬浮按钮时显示卡面入口。
+  const hasCustom = isFeatureEnabled("quickReplies") && [
+    ...settings.quickReplies.global,
+    ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
+  ].some((entry) => entry.enabled);
+  const hasTuckedQr = isFeatureEnabled("tuck") && settings.entries.qr && settings.qrTucked.length > 0;
+  const hasQrFab = isFeatureEnabled("tuck") && settings.entries.mode === "qr" && settings.fabTucked.length > 0;
+  casket.hidden = !(hasCustom || hasTuckedQr || hasQrFab);
 }
 
 // ---------- 匣子弹层 ----------
@@ -317,6 +339,7 @@ function positionPopover() {
 }
 
 function openPopover(anchor) {
+  if (!isEnabled()) return;
   popAnchor = anchor;
   byId("gc-popover").hidden = false;
   renderPopover();
@@ -368,10 +391,10 @@ function renderPopover() {
   if (!host) return;
   host.replaceChildren();
   const avatar = currentAvatar();
-  const unpinned = [
+  const unpinned = isFeatureEnabled("quickReplies") ? [
     ...settings.quickReplies.global,
     ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
-  ].filter((entry) => entry.enabled && !entry.showOnBar);
+  ].filter((entry) => entry.enabled && !entry.showOnBar) : [];
 
   addPopSection("我的快捷输入", unpinned.map((entry) => createPopButton(
     entry.label,
@@ -379,7 +402,7 @@ function renderPopover() {
     () => executeCustomQuick(entry),
   )));
 
-  if (settings.entries.qr) {
+  if (isFeatureEnabled("tuck") && settings.entries.qr) {
     addPopSection("收进匣子的快捷回复", qrTuckedRecords().map((record) => createPopButton(
       record.qr.label || `QR ${record.qr.id}`,
       `${record.setName} · QR`,
@@ -391,7 +414,7 @@ function renderPopover() {
 
   }
 
-  if (settings.entries.mode === "qr") {
+  if (isFeatureEnabled("tuck") && settings.entries.mode === "qr") {
     addPopSection("收进匣子的悬浮按钮", fabRecords(true).filter((r) => settings.fabTucked.includes(r.key)).map((record) => createPopButton(
       record.label,
       "悬浮按钮",
@@ -402,7 +425,7 @@ function renderPopover() {
     )));
   }
 
-  if (settings.entries.wand) {
+  if (isFeatureEnabled("tuck") && settings.entries.wand) {
     addPopSection("收进匣子的菜单", wandItems()
       .filter((item) => tuckedWandKeys().has(item.key))
       .map((item) => createPopButton(
@@ -529,7 +552,7 @@ function applyWandTuck() {
   const keys = tuckedWandKeys();
   let matched = 0;
   for (const item of wandItemList()) {
-    const tucked = settings.entries.wand && keys.has(item.key);
+    const tucked = isFeatureEnabled("tuck") && settings.entries.wand && keys.has(item.key);
     item.element.classList.toggle("gc-wand-tucked", tucked);
     if (tucked) matched++;
   }
@@ -571,7 +594,7 @@ function renderWandBlock(source) {
   if (!block) return;
   block.replaceChildren();
   const tucked = wandItemList().filter((item) => item.source === source && tuckedWandKeys().has(item.key));
-  if (!settings.entries.wand || !tucked.length) {
+  if (!isFeatureEnabled("tuck") || !settings.entries.wand || !tucked.length) {
     block.hidden = true;
     return;
   }
@@ -646,7 +669,7 @@ function qrRecords() {
 }
 
 function applyQrTuck() {
-  if (!settings.entries.qr) {
+  if (!isFeatureEnabled("tuck") || !settings.entries.qr) {
     document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
     return;
   }
@@ -720,6 +743,11 @@ function markFabDirty() {
 }
 
 function applyFabTuck() {
+  // 总开关/收拢关闭时恢复原生按钮；收拢到悬浮球但悬浮球单独关闭时也恢复，避免入口丢失。
+  if (!isFeatureEnabled("tuck") || (settings.entries.mode === "fab" && !isFeatureEnabled("fab"))) {
+    document.querySelectorAll(".gc-fab-tucked").forEach((el) => el.classList.remove("gc-fab-tucked"));
+    return;
+  }
   const keys = new Set(settings.fabTucked);
   const desired = new Set();
   for (const record of fabRecords()) {
@@ -843,6 +871,7 @@ function applyFabMiniSize() {
 // ---------- 自定义快捷输入执行 ----------
 
 async function executeCustomQuick(entry) {
+  if (!isFeatureEnabled("quickReplies")) return;
   const content = String(entry.content || "");
   if (!content.trim()) throw new Error(`「${entry.label}」还没有填写内容`);
   closePopover();
@@ -941,6 +970,7 @@ function activeAutomations() {
 }
 
 async function handleFloorEvent(kind, messageId) {
+  if (!isEnabled()) return;
   const chatId = getCurrentChatId() || "none";
   const token = `${chatId}:${kind}:${messageId ?? chat.length - 1}`;
   if (token === lastFloorToken || automationRunning) return;
@@ -1039,6 +1069,7 @@ function shouldCompensate(img) {
 
 function scanAvatarImages() {
   imageFrame = 0;
+  const enabled = isEnabled();
   const images = new Set(document.querySelectorAll([
     'img[src*="/thumbnail?"]',
     "img[data-gc-thumbnail]",
@@ -1054,7 +1085,7 @@ function scanAvatarImages() {
     const info = avatarInfo(img);
     if (!info && !img.dataset.gcThumbnail) continue;
 
-    if (settings.appearance.hdAvatar && info?.original && !img.dataset.gcHdFailed) {
+    if (enabled && settings.appearance.hdAvatar && info?.original && !img.dataset.gcHdFailed) {
       if (!img.dataset.gcThumbnail) img.dataset.gcThumbnail = img.getAttribute("src") || "";
       if (!img.dataset.gcErrorBound) {
         img.dataset.gcErrorBound = "true";
@@ -1066,18 +1097,18 @@ function scanAvatarImages() {
       }
       const original = new URL(info.original, location.origin).href;
       if (img.src !== original) img.src = original;
-    } else if (!settings.appearance.hdAvatar && img.dataset.gcThumbnail) {
+    } else if ((!enabled || !settings.appearance.hdAvatar) && img.dataset.gcThumbnail) {
       img.src = img.dataset.gcThumbnail;
       delete img.dataset.gcThumbnail;
       delete img.dataset.gcHdFailed;
     }
 
-    img.classList.toggle("gc-color-compensation", Boolean(settings.appearance.preserveColor && shouldCompensate(img)));
+    img.classList.toggle("gc-color-compensation", Boolean(enabled && settings.appearance.preserveColor && shouldCompensate(img)));
   }
 }
 
 function scheduleImageScan() {
-  if (imageFrame) return;
+  if (!isEnabled() || imageFrame) return;
   imageFrame = requestAnimationFrame(scanAvatarImages);
 }
 
@@ -1085,7 +1116,7 @@ function applyAppearance(retry = false) {
   if (retry) {
     document.querySelectorAll("img[data-gc-hd-failed]").forEach((img) => delete img.dataset.gcHdFailed);
   }
-  if (!settings.appearance.preserveColor) {
+  if (!isEnabled() || !settings.appearance.preserveColor) {
     document.querySelectorAll(".gc-color-compensation").forEach((img) => img.classList.remove("gc-color-compensation"));
   }
   scheduleImageScan();
@@ -1094,11 +1125,15 @@ function applyAppearance(retry = false) {
 // ---------- 管理面板 ----------
 
 function syncSettingsControls() {
-  document.querySelectorAll("[data-setting]").forEach((input) => {
+  document.querySelectorAll("#gc-panel [data-setting]").forEach((input) => {
     input.checked = Boolean(getSetting(input.dataset.setting));
   });
   document.querySelectorAll("[data-gc-entry]").forEach((button) => {
     button.classList.toggle("active", button.dataset.gcEntry === settings.entries.mode);
+  });
+  document.querySelectorAll('#gc-panel [data-setting^="features."]').forEach((input) => {
+    input.disabled = !isEnabled();
+    input.title = isEnabled() ? "" : "请先开启顶部的万物匣子总开关";
   });
   applyFabMiniSize();
 }
@@ -1435,6 +1470,7 @@ function handlePanelInput(event) {
     saveSettings();
     applyEntrySettings();
     applyAppearance(true);
+    syncSettingsControls();
     setStatus("设置已保存。");
     return;
   }
@@ -1476,14 +1512,16 @@ function closeFabTray() {
 function applyFabVisibility() {
   const fab = byId("gc-fab");
   const capsule = byId("gc-fab-capsule");
-  if (fab) fab.hidden = false;
-  if (capsule) capsule.hidden = false;
-  if (settings?.entries?.mode !== "fab") closeFabTray();
+  const visible = isFeatureEnabled("fab");
+  if (fab) fab.hidden = !visible;
+  if (capsule) capsule.hidden = !visible;
+  if (!visible || settings?.entries?.mode !== "fab") closeFabTray();
+  if (!visible && popAnchor === fab) closePopover();
 }
 
 // 快捷回复聚焦模式：只在输入区获得焦点时展开，避免空闲时压住输入框。
 function applyQrBarMode() {
-  document.body.classList.toggle("gc-qr-focus-only", settings.qrBar.focusOnly === true);
+  document.body.classList.toggle("gc-qr-focus-only", isFeatureEnabled("tuck") && settings.qrBar.focusOnly === true);
 }
 
 function applyEntrySettings() {
@@ -1496,7 +1534,11 @@ function applyEntrySettings() {
   applyWandTuck();
   applyQrTuck();
   applyQrBarMode();
-  if (settings.entries.mode === "fab") renderFabTray();
+  const casket = byId("gc-qr-casket");
+  if (casket?.hidden && popAnchor === casket) closePopover();
+  if (!isFeatureEnabled("quickReplies") && !isFeatureEnabled("tuck")) closePopover();
+  if (!byId("gc-popover")?.hidden) renderPopover();
+  if (isFeatureEnabled("fab") && settings.entries.mode === "fab") renderFabTray();
 }
 
 // ---------- 事件绑定 ----------
@@ -1593,12 +1635,16 @@ function scheduleSync() {
   if (syncFrame) return;
   syncFrame = requestAnimationFrame(() => {
     syncFrame = 0;
+    ensureExtensionControls();
+    if (!isEnabled()) {
+      applyFabVisibility();
+      return;
+    }
     ensureSendBar();
     ensureWandBlocks();
     applyWandTuck();
     applyQrTuck();
     applyFabTuck();
-    ensureExtensionControls();
   });
 }
 

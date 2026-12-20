@@ -281,6 +281,12 @@
 
   /* 设置面板参考 Quick Reply：原生控件、粗体标题与分隔线，跟随酒馆皮肤。 */
   #gc-panel { display: block; width: 100%; font-size: 13px; }
+  .gc-master-switch { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--SmartThemeBorderColor); }
+  .gc-master-switch .gc-check { font-size: 1em; }
+  .gc-section-actions { display: inline-flex; align-items: center; gap: 10px; }
+  .gc-section-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; white-space: nowrap; cursor: pointer; }
+  .gc-section-toggle input { margin: 0; }
+  .gc-section-toggle input:disabled + span { opacity: .45; }
   #gc-panel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--SmartThemeBorderColor); }
   .gc-intro { margin: 0 0 12px; font-size: .85em; line-height: 1.65; opacity: .7; }
   .gc-settings-section { margin: 0; }
@@ -371,12 +377,18 @@
 </section>
 
 <div id="gc-panel">
+  <section class="gc-master-switch" aria-label="万物匣子总开关">
+    <label class="gc-check"><input type="checkbox" data-setting="enabled"><span><b>启用万物匣子</b><small>总开关：关闭后停用全部功能并恢复原生入口，配置仍保留，方便与原生或其它扩展对比。</small></span></label>
+  </section>
   <p class="gc-intro">常用入口留在原位，不常用的收进匣子。以下修改会立即保存，控件与配色跟随当前酒馆皮肤。</p>
 
   <section class="gc-settings-section" aria-labelledby="gc-quick-title">
     <div class="gc-section-head">
       <h2 id="gc-quick-title">1. 自定义快速回复</h2>
-      <button class="gc-button menu_button" type="button" data-gc-add-quick>新增</button>
+      <div class="gc-section-actions">
+        <label class="gc-section-toggle"><input type="checkbox" data-setting="features.quickReplies"><span>启用</span></label>
+        <button class="gc-button menu_button" type="button" data-gc-add-quick>新增</button>
+      </div>
     </div>
     <div class="gc-scope" aria-label="快速回复范围">
       <button class="menu_button" type="button" data-gc-quick-scope="global">全局</button>
@@ -390,7 +402,10 @@
   <hr>
 
   <section class="gc-settings-section" aria-labelledby="gc-tuck-title">
-    <div class="gc-section-head"><h2 id="gc-tuck-title">2. 快速收拢</h2></div>
+    <div class="gc-section-head">
+      <h2 id="gc-tuck-title">2. 快速收拢</h2>
+      <label class="gc-section-toggle"><input type="checkbox" data-setting="features.tuck"><span>启用</span></label>
+    </div>
 
     <div class="gc-subsection">
       <div class="gc-subhead"><span>原生工具与魔法棒</span></div>
@@ -421,7 +436,10 @@
   <hr>
 
   <section class="gc-settings-section" aria-labelledby="gc-skin-title">
-    <div class="gc-section-head"><h2 id="gc-skin-title">3. 皮肤设置</h2></div>
+    <div class="gc-section-head">
+      <h2 id="gc-skin-title">3. 悬浮球与皮肤</h2>
+      <label class="gc-section-toggle"><input type="checkbox" data-setting="features.fab"><span>启用悬浮球</span></label>
+    </div>
     <span class="gc-entry-label">悬浮球配色</span>
     <div class="gc-scope gc-theme-group" aria-label="悬浮球配色模式">
       <button class="menu_button" type="button" data-gc-theme="auto">跟随主题</button>
