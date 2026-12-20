@@ -22,7 +22,7 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.25`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.26`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
 - 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。面板参考原生 Quick Reply：粗体标题、`menu_button` / `text_pole` 原生控件与 `<hr>` 分隔，跟随酒馆皮肤，不再使用自绘深色卡片。三格主设置依次为「自定义快速回复」「快速收拢（原生工具、魔法棒、QR、悬浮球）」「悬浮球与皮肤（独立启停、收起/展开双状态实时预览）」；自动指令、隐藏楼层、图像增强保留在底部默认折叠的「自动化与实用工具」`<details>` 中。
@@ -94,3 +94,4 @@
 - 万物匣子 Gadget-Casket（2026-12-20）：把魔法棒两个菜单（原生工具栏、扩展菜单栏）的收拢入口图标统一改成三个点 `fa-ellipsis`（`createWandRow` 加第三参数 `iconOverride`）；彻底解决镜像项间距——根因是 dev.22 手动补的样式仍匹配不到原生选择器（原生靠 `.extension_container{display:contents}` 把子行提升为菜单直接子级），改为给 `.gc-wand-block` 加 `extension_container` 类直接继承原生项全套样式，分隔线改用显式 `<hr class="gc-wand-sep">`。版本 dev.23；本机 SillyTavern 1.18.0 实测：折叠态「⋯ 更多按钮（7）」、展开态镜像项（画皮/TTS 重播等）与原生项（Token 计数器等）字号/行高/图标/间距完全一致，「收入匣子」为三个点图标，镜像块与原生项之间有分隔线。另实测 DOM 变更开销：300 节点插入 1.0~1.7ms、observer 回调 0.00~0.10ms、全量悬浮扫描 11.6ms/4749 元素（有 300ms 防抖+缓存）。
 - 万物匣子 Gadget-Casket（2026-12-20）：新增「快捷回复只在点输入框时显示」开关（`qrBar.focusOnly`，默认关闭）——开启后整条 QR 在失焦时真正收起（`max-height/opacity/overflow/pointer-events` 全部 `!important` 归一），仅在输入区 `focus-within` 时展开，顺带修掉主题 CSS 只改 `max-height` 导致 QR 条压住输入框的重合。版本 dev.24；本机 SillyTavern 1.18.0 实测：失焦高度 0、透明 0、不接收指针，聚焦后展开 84px 且与输入框间隔 3px 无重叠，开关切换双向正常、刷新后设置保留（已为用户保持开启）。
 - 万物匣子 Gadget-Casket（2026-12-20）：新增万物匣子总开关 `enabled` 与三个独立开关 `features.quickReplies`（自定义快速回复）、`features.tuck`（快速收拢）、`features.fab`（悬浮球），放在总栏与三格标题右侧。总关会隐藏自有入口、释放所有原生收拢项、停止自动指令与图像增强，分开关禁用但配置保留；单独关悬浮球时释放收进球内的第三方按钮。设置同步选择器限定 `#gc-panel`，避免通用 `enabled` 与其它扩展冲突。版本 dev.25；本机 SillyTavern 1.18.0 实测：各开关独立切换、12 个魔法棒项与 1 个第三方悬浮按钮释放/恢复、临时固定快捷输入随开关显示/隐藏并已删除、总关/总开分别刷新后状态保留，最终总开关与三个分开关均保持开启，无万物匣子脚本异常。
+- 万物匣子 Gadget-Casket（2026-12-20）：修复 dev.25 总开关改造误把发送键左侧卡面小图标在无内容时也隐藏的问题；恢复卡面入口常驻，仅总关、或「自定义快速回复」与「快速收拢」两个分开关都关闭时隐藏。版本 dev.26；本机 SillyTavern 1.18.0 实测：初始显示、总关隐藏、仅关自定义回复仍显示、两个分开关同关隐藏、全部恢复后重新显示。

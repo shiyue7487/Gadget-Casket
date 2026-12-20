@@ -315,14 +315,10 @@ function ensureSendBar() {
   };
   casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
   casket.setAttribute("aria-label", casket.title);
-  // 有自定义快捷输入、已收拢 QR 或收拢到卡面的悬浮按钮时显示卡面入口。
-  const hasCustom = isFeatureEnabled("quickReplies") && [
-    ...settings.quickReplies.global,
-    ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
-  ].some((entry) => entry.enabled);
-  const hasTuckedQr = isFeatureEnabled("tuck") && settings.entries.qr && settings.qrTucked.length > 0;
-  const hasQrFab = isFeatureEnabled("tuck") && settings.entries.mode === "qr" && settings.fabTucked.length > 0;
-  casket.hidden = !(hasCustom || hasTuckedQr || hasQrFab);
+  // 卡面入口保持常驻；总开关或相关分开关关闭时才隐藏，不再要求匣子必须有内容。
+  const quickEntry = isFeatureEnabled("quickReplies");
+  const tuckedEntry = isFeatureEnabled("tuck") && (settings.entries.qr || settings.entries.mode === "qr");
+  casket.hidden = !(quickEntry || tuckedEntry);
 }
 
 // ---------- 匣子弹层 ----------
