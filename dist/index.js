@@ -105,6 +105,10 @@ let automationRunning = false;
 let lastFloorToken = "";
 let generationSequence = 0;
 const batchSelections = { quick: new Set(), auto: new Set() };
+const tableEditing = { fab: false, wand: false };
+const tableDrafts = { fab: null, wand: null };
+let tablePointer = null;
+let suppressTableClickUntil = 0;
 
 const byId = (id) => document.getElementById(id);
 const asObject = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -924,15 +928,91 @@ function wandAction(key) {
   return "";
 }
 
+function tableDisplayAction(kind, key) {
+  if (!tableEditing[kind]) return kind === "fab" ? fabAction(key) : wandAction(key);
+  const draft = tableDrafts[kind];
+  if (kind === "fab") {
+    if (draft.fabHidden.includes(key)) return "hidden";
+    if (draft.fabQr.includes(key)) return "qr";
+    if (draft.fabTucked.includes(key)) return "fab";
+    return "";
+  }
+  if (draft.wandHidden.includes(key)) return "hidden";
+  return draft.wandTucked.some((item) => item.key === key) ? "tuck" : "";
+}
+
+function syncTableEditButtons(kind) {
+  const editing = tableEditing[kind];
+  document.querySelector(`[data-gc-panel="${kind}"]`)?.classList.toggle("gc-table-editing", editing);
+  const edit = document.querySelector(`[data-gc-table-edit="${kind}"]`);
+  if (edit) {
+    edit.textContent = editing ? "确定" : "编辑";
+    edit.title = editing ? "保存并一次应用本次全部修改" : "编辑表格，确定前不会改变现有按钮";
+  }
+  const cancel = document.querySelector(`[data-gc-table-cancel="${kind}"]`);
+  if (cancel) cancel.hidden = !editing;
+}
+
+function renderTableManager(kind) {
+  kind === "fab" ? renderFabManage() : renderWandManage();
+}
+
+function startTableEdit(kind) {
+  tableDrafts[kind] = kind === "fab" ? {
+    fabTucked: [...settings.fabTucked],
+    fabQr: [...settings.fabQr],
+    fabHidden: [...settings.fabHidden],
+  } : {
+    wandTucked: settings.wandTucked.map((item) => ({ ...item })),
+    wandHidden: [...settings.wandHidden],
+  };
+  tableEditing[kind] = true;
+  renderTableManager(kind);
+  setStatus("正在编辑表格；点「确定」后统一应用，点「取消」放弃修改。");
+}
+
+function finishTableEdit(kind, apply) {
+  if (!tableEditing[kind]) return;
+  const draft = tableDrafts[kind];
+  if (apply) {
+    if (kind === "fab") {
+      settings.fabTucked = [...draft.fabTucked];
+      settings.fabQr = [...draft.fabQr];
+      settings.fabHidden = [...draft.fabHidden];
+    } else {
+      settings.wandTucked = draft.wandTucked.map((item) => ({ ...item }));
+      settings.wandHidden = [...draft.wandHidden];
+    }
+  }
+  tableEditing[kind] = false;
+  tableDrafts[kind] = null;
+  tablePointer = null;
+  if (apply) {
+    saveSettings();
+    kind === "fab" ? applyEntrySettings() : applyWandTuck();
+  }
+  renderTableManager(kind);
+  setStatus(apply ? "表格修改已统一保存并应用。" : "已取消本次表格修改，原有设置未改变。");
+}
+
+function resetTableEdits() {
+  for (const kind of Object.keys(tableEditing)) {
+    tableEditing[kind] = false;
+    tableDrafts[kind] = null;
+  }
+  tablePointer = null;
+}
+
 function createTableCheck(kind, key, action, current) {
   const label = createElement("label", "gc-table-check");
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = current === action;
+  input.disabled = !tableEditing[kind];
   input.dataset.tableAction = kind;
   input.dataset.key = key;
   input.dataset.action = action;
-  input.title = current === action ? "再次点击放回原生位置" : action;
+  input.title = input.disabled ? "点击上方「编辑」后修改" : current === action ? "再次点击放回原生位置" : action;
   label.append(input);
   return label;
 }
@@ -1911,17 +1991,18 @@ function renderAutomationList() {
 }
 
 function renderWandManage() {
-  const host = byId("gc-wand-manage");
-  if (!host) return;
-  host.replaceChildren();
-  let total = 0;
+  const allItems = wandItems();
   for (const source of ["extensions", "options"]) {
-    const items = wandItems().filter((item) => item.source === source);
-    if (!items.length) continue;
-    total += items.length;
-    host.append(createElement("div", "gc-table-group", source === "extensions" ? "拓展栏" : "原生工具栏"));
+    const host = byId(`gc-wand-${source}-manage`);
+    if (!host) continue;
+    host.replaceChildren();
+    const items = allItems.filter((item) => item.source === source);
+    if (!items.length) {
+      host.append(createElement("div", "gc-empty", source === "extensions" ? "未检测到魔法棒项目。" : "未检测到原生工具栏项目。"));
+      continue;
+    }
     for (const item of items) {
-      const current = wandAction(item.key);
+      const current = tableDisplayAction("wand", item.key);
       const row = createElement("div", "gc-table-row gc-wand-row");
       row.append(createElement("span", "gc-table-name", item.label));
       row.append(
@@ -1932,7 +2013,7 @@ function renderWandManage() {
       host.append(row);
     }
   }
-  if (!total) host.append(createElement("div", "gc-empty", "未检测到魔法棒或扩展菜单项目。"));
+  syncTableEditButtons("wand");
 }
 
 function renderNativeQrSets(host, records) {
@@ -1987,12 +2068,9 @@ function renderFabManage() {
   if (!host) return;
   host.replaceChildren();
   const records = fabRecords(true);
-  if (!records.length) {
-    host.append(createElement("div", "gc-empty", "未检测到其它扩展的悬浮按钮。"));
-    return;
-  }
+  if (!records.length) host.append(createElement("div", "gc-empty", "未检测到其它扩展的悬浮按钮。"));
   for (const record of records) {
-    const current = fabAction(record.key);
+    const current = tableDisplayAction("fab", record.key);
     const row = createElement("div", "gc-table-row");
     row.append(createElement("span", "gc-table-name", record.label));
     row.append(
@@ -2003,6 +2081,7 @@ function renderFabManage() {
     row.title = record.label;
     host.append(row);
   }
+  syncTableEditButtons("fab");
 }
 
 function refreshManager() {
@@ -2087,33 +2166,85 @@ function insertEditorText(button) {
   textarea.focus();
 }
 
+function updateTableChoice(target, enabled) {
+  const { tableAction: kind, key, action } = target.dataset;
+  if (!tableEditing[kind]) return;
+  const desired = enabled ? action : "";
+  if (tableDisplayAction(kind, key) === desired) {
+    target.checked = desired === action;
+    return;
+  }
+  const draft = tableDrafts[kind];
+  if (kind === "fab") {
+    draft.fabTucked = draft.fabTucked.filter((item) => item !== key);
+    draft.fabQr = draft.fabQr.filter((item) => item !== key);
+    draft.fabHidden = draft.fabHidden.filter((item) => item !== key);
+    if (enabled) {
+      const field = action === "fab" ? "fabTucked" : action === "qr" ? "fabQr" : "fabHidden";
+      draft[field].push(key);
+    }
+  } else {
+    draft.wandHidden = draft.wandHidden.filter((item) => item !== key);
+    draft.wandTucked = draft.wandTucked.filter((item) => item.key !== key);
+    if (enabled) {
+      if (action === "hidden") draft.wandHidden.push(key);
+      else {
+        const label = target.closest(".gc-table-row")?.querySelector(".gc-table-name")?.textContent || findWandItem(key)?.label || key;
+        draft.wandTucked.push({ key, label });
+      }
+    }
+  }
+  const row = target.closest(".gc-table-row");
+  row?.querySelectorAll("input[data-table-action]").forEach((input) => {
+    input.checked = tableDisplayAction(kind, key) === input.dataset.action;
+  });
+}
+
+function tablePointerInput(event) {
+  return event.target.closest?.(".gc-table-check")?.querySelector("input[data-table-action]") || null;
+}
+
+function startTablePointer(event) {
+  if (event.button !== 0) return;
+  const input = tablePointerInput(event);
+  if (!input || input.disabled || !tableEditing[input.dataset.tableAction]) return;
+  event.preventDefault();
+  tablePointer = {
+    id: event.pointerId,
+    kind: input.dataset.tableAction,
+    action: input.dataset.action,
+    checked: !input.checked,
+  };
+  suppressTableClickUntil = Date.now() + 500;
+  updateTableChoice(input, tablePointer.checked);
+}
+
+function moveTablePointer(event) {
+  if (!tablePointer || event.pointerId !== tablePointer.id) return;
+  event.preventDefault();
+  const element = document.elementFromPoint(event.clientX, event.clientY);
+  const input = element?.closest?.(".gc-table-check")?.querySelector("input[data-table-action]");
+  if (!input || input.disabled) return;
+  if (input.dataset.tableAction !== tablePointer.kind || input.dataset.action !== tablePointer.action) return;
+  updateTableChoice(input, tablePointer.checked);
+}
+
+function endTablePointer(event) {
+  if (!tablePointer || event.pointerId !== tablePointer.id) return;
+  tablePointer = null;
+  suppressTableClickUntil = Date.now() + 350;
+}
+
+function suppressTableClick(event) {
+  if (Date.now() >= suppressTableClickUntil || !event.target.closest?.(".gc-table-check")) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  suppressTableClickUntil = 0;
+}
+
 function handleTuckChange(target) {
   if (target.dataset.tableAction) {
-    const { tableAction: kind, key, action } = target.dataset;
-    const enabled = target.checked;
-    if (kind === "fab") {
-      settings.fabTucked = settings.fabTucked.filter((item) => item !== key);
-      settings.fabQr = settings.fabQr.filter((item) => item !== key);
-      settings.fabHidden = settings.fabHidden.filter((item) => item !== key);
-      if (enabled) {
-        const field = action === "fab" ? "fabTucked" : action === "qr" ? "fabQr" : "fabHidden";
-        settings[field].push(key);
-      }
-      saveSettings();
-      applyEntrySettings();
-      renderFabManage();
-    } else {
-      settings.wandHidden = settings.wandHidden.filter((item) => item !== key);
-      settings.wandTucked = settings.wandTucked.filter((item) => item.key !== key);
-      if (enabled) {
-        if (action === "hidden") settings.wandHidden.push(key);
-        else settings.wandTucked.push({ key, label: findWandItem(key)?.label || key });
-      }
-      saveSettings();
-      applyWandTuck();
-      renderWandManage();
-    }
-    setStatus(enabled ? "已更新按钮处理方式。" : "已放回原生位置。");
+    updateTableChoice(target, target.checked);
     return true;
   }
   if ("wandTuck" in target.dataset) {
@@ -2161,10 +2292,15 @@ async function handlePanelClick(event) {
     return;
   }
   if (button.hasAttribute("data-gc-update")) return updateGadgetCasket(button);
+  if (button.dataset.gcTableEdit) {
+    const kind = button.dataset.gcTableEdit;
+    tableEditing[kind] ? finishTableEdit(kind, true) : startTableEdit(kind);
+    return;
+  }
+  if (button.dataset.gcTableCancel) return finishTableEdit(button.dataset.gcTableCancel, false);
   if (button.dataset.batchAction) return handleBatchAction(button);
   if (button.hasAttribute("data-gc-export")) return exportGadgetSettings();
   if (button.hasAttribute("data-gc-import")) return byId("gc-import-file").click();
-  if (button.hasAttribute("data-gc-migrate")) return migrateGadgetSettings();
   if (button.hasAttribute("data-gc-auto-unlock")) {
     const state = chat_metadata.gadgetCasket ||= {};
     delete state.automationLock;
@@ -2379,6 +2515,7 @@ async function importGadgetSettings(file) {
     const version = Number(payload?.schemaVersion || source.schemaVersion || 0);
     if (version > DEFAULT_SETTINGS.schemaVersion) throw new Error("配置来自更新版本，请先更新万物匣子");
     if (!globalThis.confirm("导入会覆盖当前万物匣子配置，确定继续吗？")) return;
+    resetTableEdits();
     settings = normalizeSettings(source);
     extension_settings.gadgetCasket = settings;
     saveSettings();
@@ -2387,22 +2524,13 @@ async function importGadgetSettings(file) {
     applyEntrySettings();
     applyAppearance(true);
     refreshManager();
-    setStatus("配置导入完成，旧版字段已自动迁移。");
+    setStatus("配置导入完成，旧版字段已自动兼容。");
   } catch (error) {
     reportError(error, "配置导入失败");
   } finally {
     const input = byId("gc-import-file");
     if (input) input.value = "";
   }
-}
-
-function migrateGadgetSettings() {
-  settings = normalizeSettings(settings);
-  extension_settings.gadgetCasket = settings;
-  saveSettings();
-  applyEntrySettings();
-  refreshManager();
-  setStatus(`配置已迁移到结构版本 ${DEFAULT_SETTINGS.schemaVersion}，可识别的数据均已保留。`);
 }
 
 function ensureExtensionControls() {
@@ -2494,6 +2622,11 @@ function bindEvents() {
   });
   panel.addEventListener("input", handlePanelInput);
   panel.addEventListener("change", handlePanelInput);
+  panel.addEventListener("pointerdown", startTablePointer, { passive: false });
+  panel.addEventListener("click", suppressTableClick, true);
+  document.addEventListener("pointermove", moveTablePointer, { passive: false });
+  document.addEventListener("pointerup", endTablePointer);
+  document.addEventListener("pointercancel", endTablePointer);
   byId("gc-import-file").addEventListener("change", (event) => importGadgetSettings(event.target.files?.[0]));
 
   document.querySelector("[data-gc-close-pop]").addEventListener("click", closePopover);

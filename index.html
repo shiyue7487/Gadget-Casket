@@ -298,6 +298,7 @@
   #gc-panel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--SmartThemeBorderColor); }
   .gc-intro { margin: 0 0 12px; font-size: .85em; line-height: 1.65; opacity: .7; }
   .gc-version-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; font-size: .8em; opacity: .75; }
+  .gc-version-actions { display: flex; align-items: center; gap: 6px; }
   #gc-panel .gc-update-button { min-height: 28px; padding: 3px 10px; font-size: .9em; }
   .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
   #gc-panel .gc-tab-grid button.menu_button { width: 100%; min-width: 0; border-color: transparent; background: transparent; }
@@ -311,11 +312,16 @@
   .gc-table-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
   .gc-table-head span:not(:first-child) { text-align: center; }
   .gc-table-row + .gc-table-row { border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 55%, transparent); }
-  .gc-table-row.gc-wand-row { grid-template-columns: minmax(0, 1fr) repeat(2, 62px); }
+  .gc-table-row.gc-wand-row, .gc-wand-table .gc-table-head { grid-template-columns: minmax(0, 1fr) repeat(2, 62px); }
+  .gc-table-title { margin: 12px 0 6px; font-size: .85em; font-weight: 700; }
+  .gc-table-title:first-of-type { margin-top: 0; }
   .gc-table-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gc-table-group { padding: 7px 9px 4px; border-top: 1px solid var(--SmartThemeBorderColor); font-size: .78em; font-weight: 700; opacity: .7; }
-  .gc-table-check { display: grid; margin: 0; place-items: center; cursor: pointer; }
+  .gc-table-check { display: grid; min-height: 24px; margin: 0; place-items: center; cursor: pointer; }
   .gc-table-check input { margin: 0; }
+  .gc-table-check:has(input:disabled) { cursor: default; }
+  .gc-table-editing .gc-table-check { touch-action: none; user-select: none; }
+  .gc-section-actions [hidden] { display: none !important; }
   .gc-qr-tree { overflow: hidden; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
   .gc-qr-tree-head, .gc-qr-group > summary { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 52px; align-items: center; gap: 5px; padding: 8px 10px; }
   .gc-qr-tree-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
@@ -441,7 +447,15 @@
 </section>
 
 <div id="gc-panel">
-  <div class="gc-version-row"><span id="gc-version">Ver …</span><button class="menu_button gc-update-button" type="button" data-gc-update><i class="fa-solid fa-rotate" aria-hidden="true"></i> 更新</button></div>
+  <div class="gc-version-row">
+    <span id="gc-version">Ver …</span>
+    <div class="gc-version-actions">
+      <button class="menu_button gc-update-button" type="button" data-gc-import>导入</button>
+      <button class="menu_button gc-update-button" type="button" data-gc-export>导出</button>
+      <button class="menu_button gc-update-button" type="button" data-gc-update><i class="fa-solid fa-rotate" aria-hidden="true"></i> 更新</button>
+      <input id="gc-import-file" type="file" accept="application/json,.json" hidden>
+    </div>
+  </div>
 
   <nav class="gc-tab-grid" role="tablist" aria-label="万物匣子设置分类">
     <button class="menu_button gc-tab-button active" type="button" role="tab" aria-selected="true" data-gc-tab="quick"><i class="fa-solid fa-bolt" aria-hidden="true"></i><span>快速回复</span></button>
@@ -569,7 +583,11 @@
   <section class="gc-settings-section" data-gc-panel="fab" role="tabpanel" aria-labelledby="gc-fab-title" hidden>
     <div class="gc-section-head">
       <h2 id="gc-fab-title">悬浮球</h2>
-      <label class="gc-section-toggle"><input type="checkbox" data-setting="features.fab"><span>启用悬浮球</span></label>
+      <div class="gc-section-actions">
+        <button class="gc-button menu_button" type="button" data-gc-table-edit="fab">编辑</button>
+        <button class="gc-button menu_button" type="button" data-gc-table-cancel="fab" hidden>取消</button>
+        <label class="gc-section-toggle"><input type="checkbox" data-setting="features.fab"><span>启用悬浮球</span></label>
+      </div>
     </div>
     <div class="gc-action-table" aria-label="悬浮按钮逐项处理">
       <div class="gc-table-head"><span>按钮</span><span>收纳折叠</span><span>移到 QR</span><span>隐藏</span></div>
@@ -581,11 +599,21 @@
   <section class="gc-settings-section" data-gc-panel="wand" role="tabpanel" aria-labelledby="gc-wand-title" hidden>
     <div class="gc-section-head">
       <h2 id="gc-wand-title">魔法棒与原生工具</h2>
-      <label class="gc-section-toggle"><input type="checkbox" data-setting="entries.wand"><span>启用菜单收拢</span></label>
+      <div class="gc-section-actions">
+        <button class="gc-button menu_button" type="button" data-gc-table-edit="wand">编辑</button>
+        <button class="gc-button menu_button" type="button" data-gc-table-cancel="wand" hidden>取消</button>
+        <label class="gc-section-toggle"><input type="checkbox" data-setting="entries.wand"><span>启用菜单收拢</span></label>
+      </div>
     </div>
-    <div class="gc-action-table" aria-label="菜单按钮逐项处理">
+    <h3 class="gc-table-title">魔法棒</h3>
+    <div class="gc-action-table gc-wand-table" aria-label="魔法棒按钮逐项处理">
       <div class="gc-table-head"><span>按钮</span><span>收纳折叠</span><span>隐藏</span></div>
-      <div id="gc-wand-manage"></div>
+      <div id="gc-wand-extensions-manage"></div>
+    </div>
+    <h3 class="gc-table-title">原生工具栏</h3>
+    <div class="gc-action-table gc-wand-table" aria-label="原生工具栏按钮逐项处理">
+      <div class="gc-table-head"><span>按钮</span><span>收纳折叠</span><span>隐藏</span></div>
+      <div id="gc-wand-options-manage"></div>
     </div>
   </section>
 
@@ -630,15 +658,5 @@
     <p class="gc-card-note">参考性能检测的哑光细虚线风格，预览与真实悬浮入口共用同一套浅/深色变量；胶囊内仅显示缩放后的原图标。</p>
   </section>
 
-  <details class="gc-advanced" id="gc-data-panel">
-    <summary>配置导入、导出与迁移</summary>
-    <div class="gc-inline-form">
-      <button class="gc-button menu_button" type="button" data-gc-export>导出配置</button>
-      <button class="gc-button menu_button" type="button" data-gc-import>导入配置</button>
-      <button class="gc-button menu_button" type="button" data-gc-migrate>迁移旧配置</button>
-      <input id="gc-import-file" type="file" accept="application/json,.json" hidden>
-    </div>
-    <p class="gc-card-note">导出全部匣子设置，不包含聊天执行记录；导入可读取完整备份或旧版原始配置，并会覆盖当前配置。迁移会保留可识别数据并补齐当前字段。</p>
-  </details>
-  <p id="gc-status" role="status">配置保存在酒馆扩展设置中。</p>
+  <p id="gc-status" role="status">修改会自动保存；表格编辑点「确定」后统一应用。</p>
 </div>
