@@ -281,8 +281,16 @@
 
   /* 设置面板参考 Quick Reply：原生控件、粗体标题与分隔线，跟随酒馆皮肤。 */
   #gc-panel { display: block; width: 100%; font-size: 13px; }
-  .gc-master-switch { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--SmartThemeBorderColor); }
-  .gc-master-switch .gc-check { font-size: 1em; }
+  /* 总开关：设置在标题左侧，只显示一个方框。 */
+  #gc-extension-controls .gc-head-main { display: flex; min-width: 0; align-items: center; gap: 8px; }
+  #gc-extension-controls .gc-master-toggle {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    margin: 0;
+    accent-color: var(--SmartThemeEmColor, #d3b78a);
+    cursor: pointer;
+  }
   .gc-section-actions { display: inline-flex; align-items: center; gap: 10px; }
   .gc-section-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; white-space: nowrap; cursor: pointer; }
   .gc-section-toggle input { margin: 0; }
@@ -377,10 +385,7 @@
 </section>
 
 <div id="gc-panel">
-  <section class="gc-master-switch" aria-label="万物匣子总开关">
-    <label class="gc-check"><input type="checkbox" data-setting="enabled"><span><b>启用万物匣子</b><small>总开关：关闭后停用全部功能并恢复原生入口，配置仍保留，方便与原生或其它扩展对比。</small></span></label>
-  </section>
-  <p class="gc-intro">常用入口留在原位，不常用的收进匣子。以下修改会立即保存，控件与配色跟随当前酒馆皮肤。</p>
+  <p class="gc-intro">常用入口留在原位，不常用的收进匣子。以下修改会立即保存，控件与配色跟随当前酒馆皮肤。标题左侧的方框是总开关。</p>
 
   <section class="gc-settings-section" aria-labelledby="gc-quick-title">
     <div class="gc-section-head">

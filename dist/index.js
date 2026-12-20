@@ -1121,6 +1121,12 @@ function applyAppearance(retry = false) {
 // ---------- 管理面板 ----------
 
 function syncSettingsControls() {
+  const master = byId("gc-master-toggle");
+  if (master) {
+    master.checked = isEnabled();
+    master.title = isEnabled() ? "点击停用万物匣子" : "点击启用万物匣子";
+    master.setAttribute("aria-checked", String(isEnabled()));
+  }
   document.querySelectorAll("#gc-panel [data-setting]").forEach((input) => {
     input.checked = Boolean(getSetting(input.dataset.setting));
   });
@@ -1129,7 +1135,7 @@ function syncSettingsControls() {
   });
   document.querySelectorAll('#gc-panel [data-setting^="features."]').forEach((input) => {
     input.disabled = !isEnabled();
-    input.title = isEnabled() ? "" : "请先开启顶部的万物匣子总开关";
+    input.title = isEnabled() ? "" : "请先勾选标题左侧的万物匣子总开关";
   });
   applyFabMiniSize();
 }
@@ -1484,8 +1490,27 @@ function ensureExtensionControls() {
   const section = createElement("div", "inline-drawer");
   section.id = "gc-extension-controls";
   const head = createElement("div", "inline-drawer-toggle inline-drawer-header");
+  const main = createElement("div", "gc-head-main");
+  const master = document.createElement("input");
+  master.type = "checkbox";
+  master.id = "gc-master-toggle";
+  master.className = "gc-master-toggle";
+  master.checked = isEnabled();
+  // 方框只负责启停，不能顺手把抽屉也展开/收起。
+  const swallow = (event) => event.stopPropagation();
+  master.addEventListener("click", swallow);
+  master.addEventListener("keydown", swallow);
+  master.addEventListener("change", () => {
+    settings.enabled = master.checked;
+    saveSettings();
+    applyEntrySettings();
+    applyAppearance(true);
+    syncSettingsControls();
+    setStatus(master.checked ? "万物匣子已启用。" : "万物匣子已停用，原生入口已恢复。");
+  });
+  main.append(master, createElement("b", "", "万物匣子 · 测试版"));
   head.append(
-    createElement("b", "", "万物匣子 · 测试版"),
+    main,
     createElement("div", "inline-drawer-icon fa-solid fa-circle-chevron-down down"),
   );
   const content = createElement("div", "inline-drawer-content");
