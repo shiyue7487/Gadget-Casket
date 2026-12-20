@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = {
   quickReplies: { global: [], characters: {} },
   automations: { global: [], characters: {} },
   appearance: { hdAvatar: false, preserveColor: false },
+  qrBar: { focusOnly: false },
 };
 
 let settings;
@@ -122,6 +123,7 @@ function normalizeSettings(value) {
       };
     })(),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
+    qrBar: { focusOnly: source.qrBar?.focusOnly === true },
   };
 }
 
@@ -1479,6 +1481,11 @@ function applyFabVisibility() {
   if (settings?.entries?.mode !== "fab") closeFabTray();
 }
 
+// 快捷回复聚焦模式：只在输入区获得焦点时展开，避免空闲时压住输入框。
+function applyQrBarMode() {
+  document.body.classList.toggle("gc-qr-focus-only", settings.qrBar.focusOnly === true);
+}
+
 function applyEntrySettings() {
   applyFabVisibility();
   applyFabMiniSize();
@@ -1488,6 +1495,7 @@ function applyEntrySettings() {
   watchWandMenus();
   applyWandTuck();
   applyQrTuck();
+  applyQrBarMode();
   if (settings.entries.mode === "fab") renderFabTray();
 }
 

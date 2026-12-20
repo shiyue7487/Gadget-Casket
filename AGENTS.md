@@ -22,7 +22,7 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.23`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.24`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，通过 `saveSettingsDebounced()` 保存；匣子数据在 `wandTucked`（魔法棒收起项）/ `qrTucked`（QR 收起键 `set::label`）
 - 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`；设置入口不在悬浮球/魔法棒里。面板参考原生 Quick Reply：粗体标题、`menu_button` / `text_pole` 原生控件与 `<hr>` 分隔，跟随酒馆皮肤，不再使用自绘深色卡片。三格主设置依次为「自定义快速回复」「快速收拢（原生工具、魔法棒、QR、悬浮球）」「皮肤设置（收起/展开双状态实时预览）」；自动指令、隐藏楼层、图像增强保留在底部默认折叠的「自动化与实用工具」`<details>` 中。
@@ -42,6 +42,7 @@
 - 收纳覆盖两个菜单，都走同一套记录与管理面板：`#options .options-content > a`（界面上叫「原生工具栏」，键为 `id` 或文字）和 `#extensionsMenu > div`（界面上叫「魔法棒」，即用户说的拓展工具栏，键加 `ext:` 前缀）。两者各自在菜单顶部生成「更多按钮」。
 - 扩展菜单项多为 `div`，真正的点击监听挂在内部的 `.list-group-item` 上（如 `#send_picture`、`#token_counter`、`#ttsExtensionMenuItem`、`#translate_chat` 都是 `list-group-item flex-container flexGap5`，**不一定带 `interactable`**）。镜像点击必须向内找：`.list-group-item.interactable` → `.list-group-item` → `.interactable` → 容器本身；只命中容器会导致事件不向下传播、点了没反应。镜像行在 `.gc-wand-block` 里匹配不到原生菜单项的 padding/column-gap 选择器，须显式补 `padding: 5px`、`column-gap: 10px`、`align-items: baseline`、`opacity:0.5 + hover:1`，否则「更多按钮」展开后挤在一起。扩展项必须派发完整指针序列（pointerdown → mousedown → pointerup → mouseup → click），只发 `click` 对监听 pointerdown 的扩展无效。
 - 快捷回复栏保持原生显示；被收起的 QR 从紧贴发送键左侧的当前角色卡面圆形入口弹层执行（无角色或加载失败回退默认头像）；弹层复用原生 `popup` / `menu_button` 跟随当前皮肤（`quickReplyApi` 解析 `qr.execute`，CSS 隐藏原按钮）。卡面「匣」按钮左侧用一条分隔竖线与 QR 按钮隔开。
+- 可选「快捷回复只在点输入框时显示」（`qrBar.focusOnly`，默认关闭，开关在设置第 2 格「快捷回复」）。开启后 `<body>` 加 `gc-qr-focus-only`，CSS 用 `!important` 把 `#qr--bar` 压成 `max-height:0 / opacity:0 / overflow:hidden / pointer-events:none`，仅在 `#send_form:focus-within` 时恢复展开；这样能压过主题里只改 `max-height` 却漏掉 `overflow`/`opacity` 的冲突规则（否则会出现 QR 条塌缩但仍可见、盖住输入框的现象）。
 - 自定义快捷输入勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现；不搬动第三方扩展 DOM。
 - 酒馆助手写入的原生 QR 与原生 QR 通过同一套 API 枚举收纳；未暴露 API 的扩展快捷输入不做收纳。
 - 自有快捷输入支持：填入输入框、发送并生成、仅写入楼层、执行斜杠指令。
@@ -90,3 +91,4 @@
 - 万物匣子 Gadget-Casket（2026-12-15）：对齐性能检测尺寸（24~48px）并去掉收纳图标灰球底、过滤自身 MutationObserver 反馈；随后按性能检测哑光细虚线风格重做悬浮球与上方胶囊——移除高亮青蓝渐变与反光，改为浅/深色双套低饱和配色（默认 88% 不透明度 / 8px 模糊，兼容迁移未改动的旧默认值 34/16），新增「跟随主题 / 浅色 / 深色」三态配色按钮；胶囊内图标继承 `--gc-fab-ink` 解决 SVG 发黑，使用 `::after` 绘制内虚线框、`translateX(50%)` 保证居中、单图标保持正圆并收紧多图标间距。版本 dev.21；本机 SillyTavern 1.18.0 浏览器实测与 `#pcFab` 同为 48px 同色同框、`centerDeltaX: 0`、间距 10px、单图标胶囊 61.6×61.6 正圆、浅/深/跟随切换与 Escape 收起正常、透明图标无底色/边框/阴影，已提交并推送 `origin/dev`。移动端外观与真实点击转发第三方按钮为静态检查。
 - 万物匣子 Gadget-Casket（2026-12-20）：修复魔法棒「更多按钮」展开后镜像项挤在一起、且点了没反应——根因是镜像行在 `.gc-wand-block` 里匹配不到原生菜单项间距选择器，且 `.list-group-item` 按钮多不带 `interactable`，旧目标选择只找 `.interactable` 导致派发到外层容器、事件不向下传播。改为显式补镜像行 padding/column-gap/hover，并把点击目标选择扩展为 `.list-group-item.interactable` → `.list-group-item` → `.interactable` → 容器。版本 dev.22；本机 SillyTavern 1.18.0 实测：展开后镜像项间距与原生项一致、点击「生成图片」弹出原生二级菜单、点击「画皮」打开 NAI 外镜工作台面板，两类监听均触发。translate 这种一容器多按钮的项只命中第一个按钮（合理降级）。
 - 万物匣子 Gadget-Casket（2026-12-20）：把魔法棒两个菜单（原生工具栏、扩展菜单栏）的收拢入口图标统一改成三个点 `fa-ellipsis`（`createWandRow` 加第三参数 `iconOverride`）；彻底解决镜像项间距——根因是 dev.22 手动补的样式仍匹配不到原生选择器（原生靠 `.extension_container{display:contents}` 把子行提升为菜单直接子级），改为给 `.gc-wand-block` 加 `extension_container` 类直接继承原生项全套样式，分隔线改用显式 `<hr class="gc-wand-sep">`。版本 dev.23；本机 SillyTavern 1.18.0 实测：折叠态「⋯ 更多按钮（7）」、展开态镜像项（画皮/TTS 重播等）与原生项（Token 计数器等）字号/行高/图标/间距完全一致，「收入匣子」为三个点图标，镜像块与原生项之间有分隔线。另实测 DOM 变更开销：300 节点插入 1.0~1.7ms、observer 回调 0.00~0.10ms、全量悬浮扫描 11.6ms/4749 元素（有 300ms 防抖+缓存）。
+- 万物匣子 Gadget-Casket（2026-12-20）：新增「快捷回复只在点输入框时显示」开关（`qrBar.focusOnly`，默认关闭）——开启后整条 QR 在失焦时真正收起（`max-height/opacity/overflow/pointer-events` 全部 `!important` 归一），仅在输入区 `focus-within` 时展开，顺带修掉主题 CSS 只改 `max-height` 导致 QR 条压住输入框的重合。版本 dev.24；本机 SillyTavern 1.18.0 实测：失焦高度 0、透明 0、不接收指针，聚焦后展开 84px 且与输入框间隔 3px 无重叠，开关切换双向正常、刷新后设置保留（已为用户保持开启）。

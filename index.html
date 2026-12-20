@@ -214,6 +214,24 @@
   /* 收起的 QR 原按钮隐藏，从匣子弹层执行。 */
   .qr--button.gc-qr-tucked { display: none !important; }
 
+  /* 快捷回复聚焦模式：整条收起，仅输入区获得焦点时展开（用 !important 压过主题冲突规则）。 */
+  body.gc-qr-focus-only #qr--bar {
+    max-height: 0 !important;
+    margin-bottom: 0 !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: max-height .2s ease, opacity .15s ease;
+  }
+  body.gc-qr-focus-only #send_form:focus-within #qr--bar {
+    max-height: 40vh !important;
+    margin-bottom: 3px !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
   /* 被收拢的第三方悬浮按钮隐藏，改从匣子执行。 */
   .gc-fab-tucked { display: none !important; }
 
@@ -383,6 +401,7 @@
     <div class="gc-subsection">
       <div class="gc-subhead"><span>快捷回复</span></div>
       <label class="gc-check"><input type="checkbox" data-setting="entries.qr"><span>启用快捷回复收拢<small>收起的 QR 从发送键左侧的角色卡面匣子执行。</small></span></label>
+      <label class="gc-check"><input type="checkbox" data-setting="qrBar.focusOnly"><span>快捷回复只在点输入框时显示<small>平时把快捷回复整条收起；点进输入区才展开，避免空闲时压住输入框。</small></span></label>
       <div class="gc-editor-list" id="gc-qr-manage"></div>
     </div>
 
