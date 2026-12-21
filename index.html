@@ -81,6 +81,20 @@
     cursor: pointer;
   }
   .gc-pin-button:hover { border-color: var(--gc-accent); color: var(--gc-accent); }
+  .gc-tool-pin { border-style: dashed; }
+  #gc-promptbar { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 4px; }
+  #gc-promptbar[hidden] { display: none !important; }
+  .gc-prompt-button {
+    min-height: 24px;
+    padding: 2px 9px;
+    border: 1px solid var(--gc-line);
+    border-radius: 7px;
+    color: var(--gc-text);
+    background: var(--gc-soft);
+    font-size: .8em;
+    cursor: pointer;
+  }
+  .gc-prompt-button:hover { border-color: var(--gc-accent); color: var(--gc-accent); }
   #gc-qr-casket { position: relative; margin-left: 8px; }
   #gc-qr-casket::before { content: ""; position: absolute; left: -5px; top: 15%; bottom: 15%; width: 1px; background: var(--gc-line); }
   .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
@@ -186,6 +200,13 @@
   }
   #gc-fab-tray:has(.gc-fab-mini + .gc-fab-mini) .gc-fab-mini { height: calc(var(--gc-fab-size) * .84); }
   .gc-fab-mini:hover { opacity: .78; }
+  .gc-fab-mini i {
+    position: relative;
+    z-index: 1;
+    font-size: calc(var(--gc-fab-size) * .38);
+    line-height: 1;
+    pointer-events: none;
+  }
   .gc-fab-mini img, .gc-fab-mini svg {
     position: relative;
     z-index: 1;
@@ -372,6 +393,8 @@
   .gc-scope button { margin: 0; font-size: .8em; }
   .gc-scope button.active { border-color: var(--SmartThemeEmColor); color: var(--SmartThemeEmColor); }
   .gc-entry-label { display: block; margin: 0 0 6px; font-size: .85em; }
+  .gc-tool-card + .gc-tool-card { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--SmartThemeBorderColor); }
+  .gc-tool-card .gc-scope { margin-bottom: 0; }
   .gc-editor-list { display: grid; gap: 3px; }
   .gc-editor-item { padding: 8px 0; }
   .gc-editor-item + .gc-editor-item { border-top: 1px dashed var(--SmartThemeBorderColor); }
@@ -516,9 +539,9 @@
         <div class="gc-qr-group-body" id="gc-qr-character-native"></div>
       </details>
       <details class="gc-qr-group">
-        <summary><span>指令集</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <summary><span>提示词</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
         <div class="gc-qr-group-body">
-          <div class="gc-section-head"><h2>自动发送指令</h2><button class="gc-button menu_button" type="button" data-gc-add-auto>新增</button></div>
+          <div class="gc-section-head"><h2>自动发送提示词</h2><button class="gc-button menu_button" type="button" data-gc-add-auto>新增</button></div>
           <div class="gc-scope" aria-label="自动指令范围">
             <button class="menu_button" type="button" data-gc-auto-scope="global">全局</button>
             <button class="menu_button" type="button" data-gc-auto-scope="character">当前角色</button>
@@ -534,7 +557,7 @@
           <div class="gc-editor-list" id="gc-auto-list"></div>
           <p class="gc-card-note">生成前用于世界书或变量，生成后用于总结归档；文本模式追加到最近匹配楼层，斜杠指令则直接执行。随机、定时与空闲触发暂未开放。</p>
           <details class="gc-advanced" id="gc-auto-log-panel">
-            <summary>指令执行记录与防失控</summary>
+            <summary>提示词执行记录与防失控</summary>
             <div class="gc-log-toolbar">
               <span id="gc-auto-safety">每个事件最多 3 条，每分钟最多 10 条。</span>
               <button class="gc-button menu_button" type="button" data-gc-auto-unlock>解除保护</button>
@@ -542,6 +565,13 @@
             </div>
             <div class="gc-log-list" id="gc-auto-logs"></div>
           </details>
+        </div>
+      </details>
+      <details class="gc-qr-group" open>
+        <summary><span>工具箱</span><span class="gc-sort-handle">Ξ</span><span>一级</span><span>展开</span></summary>
+        <div class="gc-qr-group-body">
+          <div id="gc-tool-list" class="gc-tool-list"></div>
+          <p class="gc-card-note">工具可分别放到拓展栏、快捷回复或悬浮窗；「刷新主题」默认在拓展栏，点一下重新应用当前酒馆主题与自定义 CSS。</p>
         </div>
       </details>
       <details class="gc-qr-group">

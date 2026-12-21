@@ -20,6 +20,7 @@ import { ARGUMENT_TYPE, SlashCommandArgument } from "/scripts/slash-commands/Sla
 import { hideChatMessageRange } from "/scripts/chats.js";
 import { evalBoolean, getGlobalVariable, getLocalVariable } from "/scripts/variables.js";
 import { getTokenCountAsync } from "/scripts/tokenizers.js";
+import { power_user } from "/scripts/power-user.js";
 
 const DISPLAY_NAME = "万物匣子";
 const EXTENSION_ID = "third-party/Gadget-Casket";
@@ -52,12 +53,19 @@ const VARIABLE_OPERATORS = {
   greater: "大于",
 };
 const AUTOMATION_LIMITS = { perEvent: 3, perMinute: 10, logs: 100, runs: 500 };
-// 内置「心声/对话」对齐「输入助手」：往光标处插入【】标记、不发送、不钉在左下角。
+// 内置提示词（心声/对话）对齐「输入助手」：往光标处插入【】标记、不发送。
+// 提示词单独排在输入框上方，不进左下角固定栏，也不塞进匣子弹层。
 // content 里的 {{cursor}} 决定插入后光标停在标记末尾，方便直接接着写。
 const BUILTIN_QUICK = [
   { id: "builtin-heart", label: "心声", content: "【心声】{{cursor}}", action: "fill", writeMode: "cursor", showOnBar: false },
   { id: "builtin-dialogue", label: "对话", content: "【对话】{{cursor}}", action: "fill", writeMode: "cursor", showOnBar: false },
 ];
+// 工具箱与提示词分开：工具可分别放在拓展栏、快捷回复、悬浮窗。
+const TOOL_DEFS = [
+  { id: "hideFloors", label: "隐藏楼层", icon: "fa-solid fa-eye-slash", title: "保留最近 N 层，隐藏更早楼层" },
+  { id: "refreshTheme", label: "刷新主题", icon: "fa-solid fa-rotate", title: "重新应用当前酒馆主题与自定义 CSS" },
+];
+const TOOL_PLACEMENTS = { wand: "拓展栏", quick: "快捷回复", fab: "悬浮窗" };
 const AUTOMATION_TRIGGERS = {
   floor: "楼层倍数",
   userContains: "用户输入含关键词",
@@ -91,6 +99,7 @@ const DEFAULT_SETTINGS = {
   appearance: { hdAvatar: false, preserveColor: false },
   qrBar: { focusOnly: true },
   floorShortcut: { keep: 15, editBefore: false },
+  toolPlacement: { hideFloors: "quick", refreshTheme: "wand" },
   seededDefaults: false,
 };
 
@@ -134,7 +143,7 @@ function normalizeAutomation(item) {
   const source = asObject(item);
   return {
     id: String(source.id || makeId()),
-    label: String(source.label || "未命名自动指令"),
+    label: String(source.label || "未命名提示词"),
     every: Math.max(1, Math.floor(Number(source.every) || 3)),
     command: String(source.command ?? ""),
     countMode: source.countMode === "all" ? "all" : "ai",
@@ -249,6 +258,10 @@ function normalizeSettings(value) {
       keep: Math.min(200, Math.max(1, Math.round(Number(source.floorShortcut?.keep) || 15))),
       editBefore: source.floorShortcut?.editBefore === true,
     },
+    toolPlacement: Object.fromEntries(TOOL_DEFS.map((tool) => {
+      const raw = source.toolPlacement?.[tool.id];
+      return [tool.id, Object.hasOwn(TOOL_PLACEMENTS, raw) ? raw : DEFAULT_SETTINGS.toolPlacement[tool.id]];
+    })),
     seededDefaults: true,
     builtinQuickV2: true,
   };
@@ -394,7 +407,41 @@ function pinnedCustomEntries() {
   return [
     ...settings.quickReplies.global,
     ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
-  ].filter((entry) => entry.enabled && entry.showOnBar);
+  ].filter((entry) => entry.enabled && entry.showOnBar && !BUILTIN_QUICK.some((item) => item.id === entry.id));
+}
+
+function toolsForPlacement(place) {
+  return TOOL_DEFS.filter((tool) => settings.toolPlacement?.[tool.id] === place);
+}
+
+function ensurePromptBar() {
+  const form = byId("send_form");
+  if (!form) return;
+  let bar = byId("gc-promptbar");
+  if (!bar) {
+    bar = createElement("div", "gc-promptbar");
+    bar.id = "gc-promptbar";
+    const anchor = byId("nonQRFormItems") || form.firstElementChild;
+    form.insertBefore(bar, anchor);
+  }
+  const prompts = BUILTIN_QUICK
+    .map((def) => settings.quickReplies.global.find((entry) => entry.id === def.id))
+    .filter((entry) => entry && entry.enabled);
+  const signature = prompts.map((entry) => `${entry.id}:${entry.label}`).join("|");
+  if (bar.dataset.signature !== signature) {
+    bar.replaceChildren();
+    for (const entry of prompts) {
+      const button = createElement("button", "menu_button gc-prompt-button", entry.label);
+      button.type = "button";
+      button.title = `${entry.label} · 插入到输入框`;
+      button.addEventListener("click", () => {
+        executeCustomQuick(entry).catch((error) => reportError(error, "提示词执行失败"));
+      });
+      bar.append(button);
+    }
+    bar.dataset.signature = signature;
+  }
+  bar.hidden = !isEnabled() || !isFeatureEnabled("quickReplies") || !prompts.length;
 }
 
 function ensureSendBar() {
@@ -414,7 +461,11 @@ function ensureSendBar() {
   }
   const slot = byId("gc-pin-slot");
   const pinned = pinnedCustomEntries();
-  const pinSignature = pinned.map((e) => `${e.id}:${e.label}:${e.action}`).join("|");
+  const quickTools = toolsForPlacement("quick");
+  const pinSignature = [
+    ...pinned.map((e) => `q:${e.id}:${e.label}:${e.action}`),
+    ...quickTools.map((tool) => `t:${tool.id}`),
+  ].join("|");
   if (slot.dataset.signature !== pinSignature) {
     slot.replaceChildren();
     for (const entry of pinned) {
@@ -426,9 +477,16 @@ function ensureSendBar() {
       });
       slot.append(pin);
     }
+    for (const tool of quickTools) {
+      const pin = createElement("button", "gc-pin-button gc-tool-pin", tool.label);
+      pin.type = "button";
+      pin.title = tool.title;
+      pin.addEventListener("click", () => runTool(tool).catch((error) => reportError(error, "工具执行失败")));
+      slot.append(pin);
+    }
     slot.dataset.signature = pinSignature;
   }
-  bar.hidden = !isFeatureEnabled("quickReplies") || !pinned.length;
+  bar.hidden = !isEnabled() || (!pinned.length && !quickTools.length);
 
   let casket = byId("gc-qr-casket");
   if (!casket) {
@@ -535,7 +593,7 @@ function renderPopover() {
   const unpinned = isFeatureEnabled("quickReplies") ? [
     ...settings.quickReplies.global,
     ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
-  ].filter((entry) => entry.enabled && !entry.showOnBar) : [];
+  ].filter((entry) => entry.enabled && !entry.showOnBar && !BUILTIN_QUICK.some((item) => item.id === entry.id)) : [];
 
   addPopSection("我的快捷输入", unpinned.map((entry) => createPopButton(
     entry.label,
@@ -579,14 +637,6 @@ function renderPopover() {
       )));
   }
 
-  if (isFeatureEnabled("quickReplies")) {
-    addPopSection("实用工具", [createPopButton(
-      "隐藏旧楼层",
-      `自动保留最近 ${settings.floorShortcut.keep} 层${settings.floorShortcut.editBefore ? " · 执行前编辑" : ""}`,
-      runFloorShortcut,
-    )]);
-  }
-
   if (!host.children.length) {
     host.append(createElement("div", "gc-empty", "匣子是空的。在管理面板勾选要收起的项目，或新增自定义快捷输入。"));
   }
@@ -624,7 +674,7 @@ function wandSourceItems(source) {
   const root = WAND_SOURCES[source]?.root();
   if (!root) return [];
   return [...root.querySelectorAll(WAND_SOURCES[source].selector)]
-    .filter((element) => !element.classList.contains("gc-wand-block") && wandItemLabel(element));
+    .filter((element) => !element.classList.contains("gc-wand-block") && !element.classList.contains("gc-tool-block") && wandItemLabel(element));
 }
 
 function wandItemList() {
@@ -737,6 +787,40 @@ function ensureWandBlocks() {
       renderWandBlock(source);
     }
   }
+}
+
+function ensureToolRows() {
+  const root = document.getElementById("extensionsMenu");
+  if (!root) return;
+  const tools = toolsForPlacement("wand");
+  const existing = root.querySelector(":scope > .gc-tool-block");
+  if (!tools.length || !isEnabled()) {
+    existing?.remove();
+    return;
+  }
+  let block = existing;
+  if (!block) {
+    block = createElement("div", "gc-tool-block extension_container");
+    block.id = "gc-tool-block-extensions";
+    root.append(block);
+  }
+  const signature = tools.map((tool) => tool.id).join("|");
+  if (block.dataset.signature === signature) return;
+  block.replaceChildren();
+  block.append(createElement("hr", "gc-wand-sep"));
+  for (const tool of tools) {
+    const row = createWandRow({ source: "extensions", element: document.createElement("div") }, tool.label, tool.icon);
+    row.classList.add("gc-tool-row");
+    row.title = tool.title;
+    row.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      runTool(tool).catch((error) => reportError(error, "工具执行失败"));
+    });
+    block.append(row);
+  }
+  block.dataset.signature = signature;
+  refreshWandPosition();
 }
 
 function refreshWandPosition() {
@@ -1092,7 +1176,21 @@ function renderFabTray() {
     });
     tray.append(bubble);
   }
-  if (!records.length) tray.append(createElement("div", "gc-empty", "还没有收起悬浮按钮。到扩展设置勾选要收起的项目。"));
+  const tools = toolsForPlacement("fab");
+  for (const tool of tools) {
+    const bubble = createElement("button", "gc-fab-mini");
+    bubble.type = "button";
+    bubble.title = tool.label;
+    bubble.setAttribute("aria-label", tool.label);
+    bubble.append(createElement("i", tool.icon));
+    bubble.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      runTool(tool).catch((error) => reportError(error, "工具执行失败"));
+    });
+    tray.append(bubble);
+  }
+  if (!records.length && !tools.length) tray.append(createElement("div", "gc-empty", "还没有收起悬浮按钮或工具。到扩展设置勾选要收起的项目。"));
 }
 
 function detectHostTheme() {
@@ -1237,6 +1335,19 @@ async function applyFloorVisibility(selector, unhide = false) {
   const count = chat.slice(start, end + 1).filter(Boolean).length;
   await hideChatMessageRange(start, end, unhide);
   return count;
+}
+
+async function refreshTheme() {
+  const themeName = String(power_user?.theme || byId("themes")?.value || "").trim();
+  if (!themeName) throw new Error("当前没有可刷新的主题");
+  await executeSlashCommandsWithOptions(`/theme ${themeName}`);
+  setStatus(`已刷新主题「${themeName}」。`);
+}
+
+async function runTool(tool) {
+  if (!isEnabled()) return;
+  if (tool.id === "refreshTheme") return refreshTheme();
+  if (tool.id === "hideFloors") return runFloorShortcut();
 }
 
 async function runFloorShortcut() {
@@ -1477,9 +1588,9 @@ async function handleFloorEvent(kind, messageId) {
       }
       if (state.automationWindow.count >= AUTOMATION_LIMITS.perMinute) {
         state.automationLock = { time: now, reason: `一分钟内达到 ${AUTOMATION_LIMITS.perMinute} 条执行上限` };
-        recordAutomationLog(state, item, context, "blocked", "触发频率保护，自动指令已锁定；请检查条件后手动解除");
-        setStatus("自动指令触发过于频繁，已启动防失控保护。", true);
-        globalThis.toastr?.warning?.("自动指令已锁定，请在执行记录中检查并解除保护", DISPLAY_NAME);
+        recordAutomationLog(state, item, context, "blocked", "触发频率保护，提示词已锁定；请检查条件后手动解除");
+        setStatus("提示词触发过于频繁，已启动防失控保护。", true);
+        globalThis.toastr?.warning?.("提示词已锁定，请在执行记录中检查并解除保护", DISPLAY_NAME);
         break;
       }
 
@@ -1499,10 +1610,10 @@ async function handleFloorEvent(kind, messageId) {
         setStatus(`已执行「${item.label}」。`);
       } catch (error) {
         recordAutomationLog(state, item, context, "error", error.message || String(error));
-        reportError(error, `自动指令「${item.label}」执行失败`);
+        reportError(error, `提示词「${item.label}」执行失败`);
       }
       if ((getCurrentChatId() || "none") !== chatId) {
-        setStatus("聊天已切换，已停止本次事件的剩余自动指令。", true);
+        setStatus("聊天已切换，已停止本次事件的剩余提示词。", true);
         break;
       }
     }
@@ -1654,7 +1765,10 @@ function switchPanelTab(tab) {
   // 切到收拢管理页时刷新一次，保证其它扩展后加的按钮也能出现。
   if (tab === "fab") renderFabManage();
   if (tab === "wand") renderWandManage();
-  if (tab === "qr") renderQrManage();
+  if (tab === "qr") {
+    renderQrManage();
+    renderToolbox();
+  }
 }
 
 function syncSettingsControls() {
@@ -1925,6 +2039,28 @@ function renderAutomationLogs() {
   }
 }
 
+function renderToolbox() {
+  const host = byId("gc-tool-list");
+  if (!host) return;
+  host.replaceChildren();
+  for (const tool of TOOL_DEFS) {
+    const card = createElement("div", "gc-tool-card");
+    card.append(createElement("span", "gc-entry-label", tool.label));
+    const group = createElement("div", "gc-scope");
+    group.setAttribute("aria-label", `${tool.label}放置位置`);
+    for (const [value, label] of Object.entries(TOOL_PLACEMENTS)) {
+      const button = createElement("button", "menu_button", label);
+      button.type = "button";
+      button.dataset.toolPlacement = tool.id;
+      button.dataset.place = value;
+      button.classList.toggle("active", settings.toolPlacement?.[tool.id] === value);
+      group.append(button);
+    }
+    card.append(group);
+    host.append(card);
+  }
+}
+
 function renderAutomationList() {
   const host = byId("gc-auto-list");
   if (!host) return;
@@ -1948,8 +2084,8 @@ function renderAutomationList() {
     card.dataset.avatar = avatar;
 
     const top = createElement("div", "gc-editor-top");
-    const label = createInput("label", item.label, "指令名称");
-    label.setAttribute("aria-label", "指令名称");
+    const label = createInput("label", item.label, "提示词名称");
+    label.setAttribute("aria-label", "提示词名称");
     top.append(createBatchSelect("auto", item, autoScope, avatar), label, createCheck("enabled", "启用", item.enabled));
 
     const fields = createElement("div", "gc-editor-fields automation");
@@ -2107,6 +2243,7 @@ function refreshManager() {
   renderAutomationList();
   renderWandManage();
   renderQrManage();
+  renderToolbox();
 }
 
 function addItem(kind, requestedScope = "") {
@@ -2122,11 +2259,11 @@ function addItem(kind, requestedScope = "") {
   }
   collection.push(isQuick
     ? normalizeQuick({ label: "新快捷输入", content: "", action: "fill", enabled: true })
-    : normalizeAutomation({ label: "新自动指令", every: 10, command: "", trigger: "floor", adjacent: true, enabled: false }));
+    : normalizeAutomation({ label: "新提示词", every: 10, command: "", trigger: "floor", adjacent: true, enabled: false }));
   saveSettings();
   isQuick ? renderQuickList() : renderAutomationList();
   ensureSendBar();
-  setStatus(isQuick ? "已新增快捷输入；勾选「固定」会直接显示在发送键左侧。" : "已新增自动指令；填写指令后再启用。");
+  setStatus(isQuick ? "已新增快捷输入；勾选「固定」会直接显示在发送键左侧。" : "已新增提示词；填写内容后再启用。");
 }
 
 function collectionForCard(card, kind) {
@@ -2327,12 +2464,12 @@ async function handlePanelClick(event) {
     return;
   }
   if (button.hasAttribute("data-gc-auto-clear-logs")) {
-    if (!globalThis.confirm("确定清空当前聊天的指令执行记录吗？不会重置一次性或冷却状态。")) return;
+    if (!globalThis.confirm("确定清空当前聊天的提示词执行记录吗？不会重置一次性或冷却状态。")) return;
     const state = chat_metadata.gadgetCasket ||= {};
     state.automationLogs = [];
     saveMetadataDebounced();
     renderAutomationLogs();
-    setStatus("当前聊天的指令执行记录已清空。");
+    setStatus("当前聊天的提示词执行记录已清空。");
     return;
   }
   if ("insertText" in button.dataset) return insertEditorText(button);
@@ -2370,6 +2507,17 @@ async function handlePanelClick(event) {
   }
   if (button.hasAttribute("data-gc-add-quick")) return addItem("quick", button.dataset.gcAddQuick);
   if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
+  if (button.dataset.toolPlacement) {
+    const id = button.dataset.toolPlacement;
+    const place = button.dataset.place;
+    if (!TOOL_DEFS.some((tool) => tool.id === id) || !Object.hasOwn(TOOL_PLACEMENTS, place)) return;
+    settings.toolPlacement[id] = place;
+    saveSettings();
+    applyEntrySettings();
+    renderToolbox();
+    setStatus(`「${TOOL_DEFS.find((tool) => tool.id === id).label}」已放到${TOOL_PLACEMENTS[place]}。`);
+    return;
+  }
   if (button.dataset.gcTheme) {
     const theme = button.dataset.gcTheme;
     if (["auto", "light", "dark"].includes(theme) && settings.fabStyle.theme !== theme) {
@@ -2616,8 +2764,10 @@ function applyEntrySettings() {
   applyFabVisibility();
   applyFabMiniSize();
   applyFabTuck();
+  ensurePromptBar();
   ensureSendBar();
   ensureWandBlocks();
+  ensureToolRows();
   watchWandMenus();
   applyWandTuck();
   applyQrTuck();
@@ -2653,7 +2803,7 @@ function bindEvents() {
     const tray = byId("gc-fab-tray");
     if (!tray) return;
     // 没有可展开的小球时，直接打开匣子弹层，避免在胶囊里显示一段空提示。
-    const hasMini = settings.fabTucked.length > 0 && isFeatureEnabled("fab");
+    const hasMini = (settings.fabTucked.length > 0 || toolsForPlacement("fab").length > 0) && isFeatureEnabled("fab");
     if (!hasMini) {
       closeFabTray();
       togglePopover(fab);
@@ -2742,8 +2892,10 @@ function scheduleSync() {
       applyFabVisibility();
       return;
     }
+    ensurePromptBar();
     ensureSendBar();
     ensureWandBlocks();
+    ensureToolRows();
     applyWandTuck();
     applyQrTuck();
     applyFabTuck();
@@ -2752,7 +2904,7 @@ function scheduleSync() {
 
 function startObservers() {
   const domObserver = new MutationObserver((mutations) => {
-    const ownUi = "#gc-fab-capsule, #gc-fab, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block";
+    const ownUi = "#gc-fab-capsule, #gc-fab, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-promptbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
     // 胶囊重绘不能再次触发按钮重扫，否则会每 300ms 自行重绘一次。
     if (mutations.every((mutation) => mutation.target.closest?.(ownUi))) return;
     scheduleSync();
