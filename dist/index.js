@@ -52,9 +52,11 @@ const VARIABLE_OPERATORS = {
   greater: "大于",
 };
 const AUTOMATION_LIMITS = { perEvent: 3, perMinute: 10, logs: 100, runs: 500 };
+// 内置「心声/对话」对齐「输入助手」：往光标处插入【】标记、不发送、不钉在左下角。
+// content 里的 {{cursor}} 决定插入后光标停在标记末尾，方便直接接着写。
 const BUILTIN_QUICK = [
-  { id: "builtin-heart", label: "心声", content: "请用第一人称补充角色此刻的内心独白，只写心声，不要直接说出口。", action: "send" },
-  { id: "builtin-dialogue", label: "对话", content: "请继续当前场景中的角色对话，保持角色性格与上下文一致。", action: "send" },
+  { id: "builtin-heart", label: "心声", content: "【心声】{{cursor}}", action: "fill", writeMode: "cursor", showOnBar: false },
+  { id: "builtin-dialogue", label: "对话", content: "【对话】{{cursor}}", action: "fill", writeMode: "cursor", showOnBar: false },
 ];
 const AUTOMATION_TRIGGERS = {
   floor: "楼层倍数",
@@ -183,6 +185,19 @@ function normalizeSettings(value) {
       if (!globalQuick.some((entry) => entry.id === item.id)) globalQuick.push(normalizeQuick(item));
     }
   }
+  // 一次性迁移：把旧版内置的「心声/对话」（发送并生成 + 钉在左下角）改成
+  // 「输入助手」式（插入【】标记到光标、不发送、不固定在输入栏）。只改内容未变的项，
+  // 避免覆盖用户自己改过的同名内置项。
+  if (source.builtinQuickV2 !== true) {
+    const oldContents = new Set([
+      "请用第一人称补充角色此刻的内心独白，只写心声，不要直接说出口。",
+      "请继续当前场景中的角色对话，保持角色性格与上下文一致。",
+    ]);
+    for (const item of BUILTIN_QUICK) {
+      const existing = globalQuick.find((entry) => entry.id === item.id);
+      if (existing && oldContents.has(existing.content)) Object.assign(existing, normalizeQuick(item));
+    }
+  }
   return {
     schemaVersion: DEFAULT_SETTINGS.schemaVersion,
     enabled: source.enabled !== false,
@@ -235,6 +250,7 @@ function normalizeSettings(value) {
       editBefore: source.floorShortcut?.editBefore === true,
     },
     seededDefaults: true,
+    builtinQuickV2: true,
   };
 }
 

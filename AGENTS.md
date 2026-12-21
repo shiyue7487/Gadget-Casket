@@ -4,10 +4,10 @@
 
 ## 新会话必读项
 
-1. 每次新会话先读本文件，并遵循下面的分支、版本和功能边界。
-2. 读取通用记忆索引 `C:\Users\16000\.qoder\memory\MEMORY.md` 及其中与当前任务相关的条目；读取项目记忆索引 `C:\Users\16000\.qoder\projects\D--tavern-extension-template-main\memory\MEMORY.md`，并查看相关经验与最近的工作日志/进度记录。
-3. 阅读 `manifest.json`、`dist/index.js`、`index.html`；按功能定位，不要无目的通读酒馆源码。
-4. 修改前核对当前分支、工作区状态及最新进度签名，保留已有未提交或未跟踪内容。
+1. 每次新会话先读本文件和同目录 `进度表.md`，以两者的当前事实、待办和协同锁为准。
+2. 默认不读取项目记忆或通用记忆；只有用户明确要求回顾记忆时才读取相关条目。
+3. 阅读 `manifest.json`、`dist/index.js`、`index.html`；按本次任务定位，不要无目的通读酒馆源码。
+4. 修改前核对当前分支、工作区状态及进度表协同锁，保留已有未提交或未跟踪内容。
 
 ## 分支与版本（铁律）
 
@@ -22,7 +22,7 @@
 
 - 本地：`d:\tavern_extension_template-main\万物匣子Gadget-Casket`
 - 预期酒馆安装目录：`third-party/Gadget-Casket`
-- 当前版本：`0.1.0-dev.31`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
+- 当前版本：`0.1.0-dev.32`；`loading_order: 20`（在原生 Quick Reply 的 12 之后初始化）
 - 文件：`manifest.json` / `index.html`（主题跟随样式与管理面板、原生皮肤弹层 DOM）/ `dist/index.js`（全部行为）
 - 配置：`extension_settings.gadgetCasket`，结构版本 `schemaVersion: 2`，通过 `saveSettingsDebounced()` 保存。原生 QR 默认全部合并，`qrBindings` 按 QR 组名绑定角色；魔法棒逐项使用 `wandTucked` / `wandHidden`，悬浮按钮逐项使用 `fabTucked` / `fabQr` / `fabHidden`，旧 `entries.mode` 只用于首次迁移。自有全局/角色回复在 `quickReplies`，自动指令在 `automations`，隐藏旧楼层配置在 `floorShortcut`。顶部版本行依次为版本号、导入、导出、更新；支持完整 JSON 备份或旧版原始配置，旧配置由 `normalizeSettings` 自动兼容，不提供手动迁移按钮。备份不包含聊天日志与角色一次性执行状态。快捷回复与指令集均支持勾选后批量启停、删除。
 - 设置面板 `#gc-panel` 作为标准 `inline-drawer` 内嵌在扩展设置页（`extensions_settings2`），容器 `#gc-extension-controls`。顶部依次为版本号/导入/导出/更新与带大外框的五格导航「快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤」，选中项只使用当前主题强调色底色。快速回复页分开管理全局/角色回复，角色下拉默认当前卡，可编辑其它角色；QR 页分全局 QR、角色 QR、指令集、其他项目，原生 QR 自动折叠并默认合并，不再显示这两个旧开关。悬浮球与魔法棒均为逐项互斥表格，表头为「收纳折叠」（可找回）与「隐藏」（无入口）；魔法棒与原生工具栏是两个独立表格，两列表头和勾选框使用同一网格定义。列表只采用可见文本或 title/aria-label，空预留容器与内部 ID 不作为按钮名显示。悬浮球/魔法棒表格默认只读，点「编辑」后操作 `tableDrafts`，可逐点或按住下滑连续勾选同列，「确定」才保存并一次应用，「取消」放弃草稿；不得恢复成每次 change 立即保存和应用。
@@ -41,14 +41,15 @@
 
 - 魔法棒保持原生按钮与菜单；被收起的菜单项 CSS 隐藏，从菜单顶部「更多按钮」展开镜像执行，点「收入匣子」收回，菜单关闭时自动复位。同步时不能无变化重建这些按钮；展开/收回后要刷新原生 Popper 定位。
 - 收纳覆盖两个菜单，都走同一套记录，但设置页拆成两个表格：`#options .options-content > a`（界面上叫「原生工具栏」，键为 `id` 或文字）和 `#extensionsMenu > div`（界面上叫「魔法棒」，即用户说的拓展工具栏，键加 `ext:` 前缀）。两者各自在菜单顶部生成「更多按钮」，并共享同一次编辑/确定/取消操作。
-- 扩展菜单项多为 `div`，真正的点击监听挂在内部的 `.list-group-item` 上（如 `#send_picture`、`#token_counter`、`#ttsExtensionMenuItem`、`#translate_chat` 都是 `list-group-item flex-container flexGap5`，**不一定带 `interactable`**）。镜像点击必须向内找：`.list-group-item.interactable` → `.list-group-item` → `.interactable` → 容器本身；只命中容器会导致事件不向下传播、点了没反应。镜像行在 `.gc-wand-block` 里匹配不到原生菜单项的 padding/column-gap 选择器，须显式补 `padding: 5px`、`column-gap: 10px`、`align-items: baseline`、`opacity:0.5 + hover:1`，否则「更多按钮」展开后挤在一起。扩展项必须派发完整指针序列（pointerdown → mousedown → pointerup → mouseup → click），只发 `click` 对监听 pointerdown 的扩展无效。
+- 扩展菜单项多为 `div`，真正的点击监听挂在内部 `.list-group-item` 上（不一定带 `interactable`）。镜像点击依次命中 `.list-group-item.interactable` → `.list-group-item` → `.interactable` → 容器本身；必须派发完整指针序列（pointerdown → mousedown → pointerup → mouseup → click）。`.gc-wand-block.extension_container` 使用酒馆原生 `display: contents` 选择器继承菜单间距；不要另外补 padding/column-gap，以免和原生样式叠加。一个父容器含多个子操作时按父项整体收纳/显示、不拆分子项；当前点击逻辑仍会找第一个 `.list-group-item`，需改为尝试触发父级整体入口并实测，不得擅自逐个触发其子操作。
 - 原生 QR 默认全部合并到发送键左侧的卡面匣子，通过 `quickReplyApi` 公开配置与 `qr.execute` 执行，不修改 QR 源码。`qrBindings[setName]` 可绑定单张角色卡；角色配置首次出现时自动绑定当前卡，显式空字符串表示用户解绑，不能再次自动绑回。角色改名时同步迁移绑定。
 - 原生 QR 按钮自动折叠是默认行为（`qrBar.focusOnly=true`），不再提供开关。`<body>` 使用 `gc-qr-focus-only`，仅输入区 `focus-within` 时展开原生 QR 条，继续保留主题冲突所需的 `!important` 规则。
 - 自定义快捷输入分全局/角色数组，角色下拉默认当前卡；新增、编辑、删除、勾选批量启停/删除与上下排序都以编辑器卡片的 scope/avatar 为准。勾选「固定」直接显示在发送键左侧，否则只在匣子弹层出现。文本支持真实换行和 `{{cursor}}` 标记；`writeMode` 支持替换原文（旧配置默认）、插入当前光标位置、原文末尾、原文开头，填入后通过 `setSelectionRange` 定位光标。
 - 酒馆助手写入的原生 QR 与原生 QR 通过同一套 API 枚举收纳；未暴露 API 的扩展快捷输入不做收纳。
 - 自有快捷输入支持：填入输入框、发送并生成、仅写入楼层、执行斜杠指令。
+- 内置「心声/对话」对齐「输入助手」：内容为 `【心声】{{cursor}}` / `【对话】{{cursor}}`，`action:fill` + `writeMode:cursor`（插入当前光标、不发送、不钉在左下角），只在匣子弹层出现。老配置通过 `builtinQuickV2` 一次性迁移：`normalizeSettings` 仅当内置项内容仍是旧的整句提示词（发送并生成）时才覆盖为新配置，用户改过的内容不动。迁移只跑一次，删除后不会自动补回（与旧 `seededDefaults` 行为一致）。
 - `/gc-hide`、`/gc-unhide` 支持单楼层、范围、`last:N`、`all`；编号从 0 开始。隐藏不是删除。卡面匣子另有「隐藏旧楼层」快捷项，默认直接保留最近 `floorShortcut.keep` 层；`editBefore=true` 时先弹出从 1 开始编号的范围确认。
-- 自动项目分为「执行斜杠指令」与「追加到最近用户/AI 楼层」三种互斥执行方式；文本追加只发 `MESSAGE_UPDATED`，不新建楼层、不发 `MESSAGE_SENT/RECEIVED`。触发器包括绝对楼层倍数、用户/AI 关键词与正则、生成前（`GENERATION_AFTER_COMMANDS`，排除 dryRun/quiet/swipe/continue/impersonate）、生成后（`MESSAGE_RECEIVED`）、未隐藏上下文楼层/Token 阈值；可叠加聊天或角色一次性、跳过 N 层冷却及聊天/全局变量等于/包含/大于条件。随机、定时、空闲触发暂未开放。Token 用 `getTokenCountAsync` 计算未隐藏聊天正文，不等于最终完整提示词。
+- 自动项目分为「执行斜杠指令」与「追加到最近用户/AI 楼层」三种互斥执行方式；文本追加只发 `MESSAGE_UPDATED`，不新建楼层、不发 `MESSAGE_SENT/RECEIVED`。触发器包括绝对楼层倍数、用户/AI 关键词与正则、生成前（`GENERATION_AFTER_COMMANDS`，排除 dryRun/quiet/swipe/continue/impersonate）、生成后（`MESSAGE_RECEIVED`）、聊天楼层数和 Token 阈值；可叠加聊天或角色一次性、跳过 N 层冷却及聊天/全局变量等于/包含/大于条件。随机、定时、空闲触发暂未开放。**统计口径已确认、代码待修复**：楼层数和 Token 阈值只统计未隐藏上下文；当前楼层阈值仍使用 `chat.length`，Token 只排除系统消息、未显式排除隐藏楼层，且不等于最终完整提示词 Token。修复及验证前不要描述为已符合目标。
 - 高清头像和保色默认关闭。保色只补偿祖先上明确检测到的 `invert + hue-rotate(180deg)`，不承诺适配任意复合滤镜。
 - 高清头像替换出的原图 URL 必须带 `?file=<文件名>` 参数：酒馆原生 `.mes .avatar` 点击处理器用 `src.substring(src.lastIndexOf('=') + 1)` 取文件名，没有 `=` 会拼出死链导致点开头像失败。
 - 收起的悬浮按钮从胶囊小球执行时，必须转发完整指针序列（复用 `simulatePointerClick`）到原按钮，单发 `click()` 对监听 pointerdown 的扩展无效。胶囊小球图标克隆原按钮的 `img`/`svg`，无则取文字首字。悬浮按钮多为延迟注入，初始化后 1.5s / 4s 各重扫一次并随 DOM 变化 `applyFabTuck()`。
@@ -63,12 +64,15 @@
 ## 修改约束
 
 - 只做用户要求或完成该功能必需的改动，保持纯前端和最少文件。
-- 修改界面名称、存储结构、指令或限制时，同步更新本协议中的项目事实与功能边界。
-- 不新增未经要求的 README、用户手册或进度文档。
+- 修改界面名称、存储结构、指令或限制时，同步更新本协议与 `进度表.md`。
+- 进度表由用户要求维护；除此以外不新增未经要求的 README、用户手册或进度文档。
 - 不伪造兼容性结论；涉及其他扩展的聚合要保留可关闭开关。
 
 ## 签名
 
+- 万物匣子 Gadget-Casket（2026-12-21）：按用户反馈把内置「心声/对话」从「发送并生成 + 钉在左下角」改为对齐「输入助手」的「插入【心声】/【对话】标记到当前光标、不发送、仅匣子弹层」。加 `builtinQuickV2` 一次性迁移旧配置（只改内容未变者）。版本 dev.32；本机 SillyTavern 1.18.0 实测：迁移写回 settings 正确（fill/cursor/showOnBar=false），左下角不再出现万物匣子的心声/对话按钮，匣子弹层点「心声」把 `测试ABC` 变为 `测试ABC【心声】`、弹层自动关闭且未发送，随后键入 X 变为 `测试ABC【心声】X` 确认光标停在标记末尾。已提交并推送 `origin/dev`。
+- 万物匣子 Gadget-Casket（2026-12-21）：用户确认多子项扩展容器按父项整体收纳/显示，不拆分子项；当前点击仍选第一个子项，修复与实测留在进度表待办，本次未改应用代码。
+- 万物匣子 Gadget-Casket（2026-12-21）：按用户要求以 dev.31 代码重梳当前功能、历史验证和待办，建立 `进度表.md` 并将小助手协同锁集中登记其中；新会话改为必读本文件和进度表，默认不读记忆。仅清理万物匣子专属记忆与混合日志中的万物匣子段落，保留通用环境经验、用户偏好和 Perf-Check 记忆；应用代码未改，本次未重新实测。
 - 万物匣子 Gadget-Casket（2026-12-12）：建立测试版协作协议与项目边界；签名使用软件名，不使用模型名。
 - 万物匣子 Gadget-Casket（2026-12-12）：按用户反馈重构为「匣子收纳」模式——魔法棒菜单内嵌「更多按钮」，QR 匣子按钮置于发送键左侧；弃用整体抽屉聚合（dev.2）。
 - 万物匣子 Gadget-Casket（2026-12-12）：建立 git 仓库并推送 `origin/dev`（提交 `6d02621`，dev.2）；确立「每次改动同步 dev、仅用户明说才转正式版」规则，本机酒馆 1.18.0 实测通过。
