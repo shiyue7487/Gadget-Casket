@@ -963,7 +963,7 @@ function applyQrTuck() {
 // ---------- 第三方悬浮按钮收纳 ----------
 
 const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray", "gc-fab-capsule"]);
-const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-fab-capsule, #gc-popover, #gc-panel, #options, #extensionsMenu";
+const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-fab-capsule, #gc-popover, #gc-settings-modal, #gc-panel, #gc-extension-controls, #options, #extensionsMenu";
 // 悬浮按钮列表做缓存：DOM 持续变化（消息流、动画）时不再每帧全量扫描。
 let fabCache = [];
 let fabDebounce = 0;
@@ -2610,8 +2610,12 @@ async function loadManifestVersion() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const manifest = await response.json();
     byId("gc-version").textContent = `Ver ${manifest.version}`;
+    const extVersion = byId("gc-ext-version");
+    if (extVersion) extVersion.textContent = `Ver ${manifest.version}`;
   } catch (error) {
     byId("gc-version").textContent = "Ver 未知";
+    const extVersion = byId("gc-ext-version");
+    if (extVersion) extVersion.textContent = "Ver 未知";
     console.warn(`[${DISPLAY_NAME}] 版本号读取失败`, error);
   }
 }
@@ -2699,9 +2703,9 @@ async function importGadgetSettings(file) {
 
 function ensureExtensionControls() {
   const host = byId("extensions_settings2") || byId("extensions_settings");
-  const panel = byId("gc-panel");
-  if (!host || !panel || byId("gc-extension-controls")) return;
-  // 设置面板作为标准 inline-drawer 内嵌在扩展设置页，不再用悬浮窗承载。
+  if (!host || byId("gc-extension-controls")) return;
+  // 扩展设置页只留一行：总开关、版本、更新、打开设置面板。
+  // 设置面板本体已移到独立的 #gc-settings-modal（右对齐、无遮罩）。
   const section = createElement("div", "inline-drawer");
   section.id = "gc-extension-controls";
   const head = createElement("div", "inline-drawer-toggle inline-drawer-header");
@@ -2711,7 +2715,7 @@ function ensureExtensionControls() {
   master.id = "gc-master-toggle";
   master.className = "gc-master-toggle";
   master.checked = isEnabled();
-  // 方框只负责启停，不能顺手把抽屉也展开/收起。
+  // 方框只负责启停，不连带触发所在行的其它控件。
   const swallow = (event) => event.stopPropagation();
   master.addEventListener("click", swallow);
   master.addEventListener("keydown", swallow);
@@ -2723,16 +2727,43 @@ function ensureExtensionControls() {
     syncSettingsControls();
     setStatus(master.checked ? "万物匣子已启用。" : "万物匣子已停用，原生入口已恢复。");
   });
-  main.append(master, createElement("b", "", "万物匣子 · 测试版"));
-  head.append(
-    main,
-    createElement("div", "inline-drawer-icon fa-solid fa-circle-chevron-down down"),
-  );
-  const content = createElement("div", "inline-drawer-content");
-  content.style.display = "block";
-  content.append(panel);
-  section.append(head, content);
+
+  const version = createElement("span", "gc-ext-version", byId("gc-version")?.textContent || "Ver …");
+  version.id = "gc-ext-version";
+  const actions = createElement("div", "gc-section-actions");
+  const update = createElement("button", "menu_button gc-update-button", "更新");
+  update.type = "button";
+  update.addEventListener("click", (event) => {
+    event.stopPropagation();
+    updateGadgetCasket(update);
+  });
+  const open = createElement("button", "menu_button gc-update-button", "打开设置");
+  open.type = "button";
+  open.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openSettingsModal();
+  });
+  actions.append(version, update, open);
+  main.append(master, createElement("b", "", "万物匣子 · 测试版"), actions);
+  head.append(main);
+  section.append(head);
   host.append(section);
+}
+
+// ---------- 设置弹窗 ----------
+
+function openSettingsModal() {
+  const modal = byId("gc-settings-modal");
+  if (!modal) return;
+  modal.hidden = false;
+  applyFabTheme();
+  syncSettingsControls();
+  refreshManager();
+}
+
+function closeSettingsModal() {
+  const modal = byId("gc-settings-modal");
+  if (modal) modal.hidden = true;
 }
 
 // ---------- 应用入口设置 ----------
@@ -2796,6 +2827,7 @@ function bindEvents() {
   byId("gc-import-file").addEventListener("change", (event) => importGadgetSettings(event.target.files?.[0]));
 
   document.querySelector("[data-gc-close-pop]").addEventListener("click", closePopover);
+  document.querySelector("[data-gc-close-settings]")?.addEventListener("click", closeSettingsModal);
 
   const fab = byId("gc-fab");
   fab?.addEventListener("click", (event) => {
@@ -2851,6 +2883,7 @@ function bindEvents() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    if (!byId("gc-settings-modal").hidden) closeSettingsModal();
     if (!byId("gc-popover").hidden) closePopover();
     closeFabTray();
   });
@@ -2904,7 +2937,7 @@ function scheduleSync() {
 
 function startObservers() {
   const domObserver = new MutationObserver((mutations) => {
-    const ownUi = "#gc-fab-capsule, #gc-fab, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-promptbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
+    const ownUi = "#gc-fab-capsule, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-promptbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
     // 胶囊重绘不能再次触发按钮重扫，否则会每 300ms 自行重绘一次。
     if (mutations.every((mutation) => mutation.target.closest?.(ownUi))) return;
     scheduleSync();

@@ -35,13 +35,13 @@
     --gc-fab-shadow: 0 4px 14px rgb(0 0 0 / 36%);
   }
 
-  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab, #gc-fab-capsule, .gc-fab-mini { box-sizing: border-box; }
+  #gc-panel, #gc-panel *, #gc-popover, #gc-popover *, #gc-sendbar, #gc-sendbar *, #gc-fab, #gc-fab-capsule, .gc-fab-mini, #gc-settings-modal, #gc-settings-modal * { box-sizing: border-box; }
   #gc-panel { color: var(--gc-text); font-family: inherit; }
   #gc-sendbar, #gc-fab, #gc-fab-capsule {
     color: var(--gc-text);
     font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   }
-  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-qr-casket[hidden], #gc-fab[hidden], #gc-fab-tray[hidden], #gc-fab-capsule[hidden] { display: none !important; }
+  #gc-panel[hidden], #gc-popover[hidden], #gc-sendbar[hidden], #gc-qr-casket[hidden], #gc-fab[hidden], #gc-fab-tray[hidden], #gc-fab-capsule[hidden], #gc-settings-modal[hidden] { display: none !important; }
   #gc-panel button, #gc-panel input, #gc-panel textarea, #gc-panel select,
   #gc-popover button, #gc-sendbar button, #gc-fab { font: inherit; }
 
@@ -300,8 +300,40 @@
   .gc-pop-item span { margin-top: 2px; font-size: .75em; font-weight: inherit; opacity: .6; }
   .gc-empty { padding: 16px 10px; font-size: .9em; line-height: 1.6; text-align: center; opacity: .65; }
 
+  /* 独立设置弹窗：普通 fixed 容器（非 dialog，避免原生 ::backdrop 变暗遮罩），
+     右对齐、高度随内容自适应但不超过视口、宽度取大屏手机宽度。 */
+  #gc-settings-modal {
+    position: fixed;
+    z-index: 9995;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    width: min(480px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
+    flex-direction: column;
+    color: var(--SmartThemeBodyColor);
+    font: inherit;
+    text-align: left;
+    background: var(--SmartThemeBlurTintColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    box-shadow: 0 8px 30px var(--black70a);
+  }
+  .gc-settings-modal-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+  }
+  .gc-settings-modal-head strong { font-size: 1em; }
+  .gc-settings-modal-head .gc-icon-button { margin: -4px -4px -4px 0; }
+
   /* 设置面板参考 Quick Reply：原生控件、粗体标题与分隔线，跟随酒馆皮肤。 */
-  #gc-panel { display: block; width: 100%; font-size: 13px; }
+  #gc-panel { display: block; flex: 1 1 auto; width: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px; font-size: 13px; overscroll-behavior: contain; scrollbar-width: thin; }
   /* 总开关：设置在标题左侧，只显示一个方框。 */
   #gc-extension-controls .gc-head-main { display: flex; min-width: 0; align-items: center; gap: 8px; }
   #gc-extension-controls .gc-master-toggle {
@@ -469,7 +501,12 @@
   <div id="gc-pop-content"></div>
 </section>
 
-<div id="gc-panel">
+<section id="gc-settings-modal" hidden role="dialog" aria-label="万物匣子设置面板">
+  <div class="gc-settings-modal-head">
+    <strong>万物匣子 · 设置</strong>
+    <button class="gc-icon-button" type="button" data-gc-close-settings title="关闭设置" aria-label="关闭设置">×</button>
+  </div>
+  <div id="gc-panel">
   <div class="gc-version-row">
     <span id="gc-version">Ver …</span>
     <div class="gc-version-actions">
@@ -689,4 +726,5 @@
   </section>
 
   <p id="gc-status" role="status">修改会自动保存；表格编辑点「确定」后统一应用。</p>
-</div>
+  </div>
+</section>
