@@ -301,24 +301,24 @@
   .gc-empty { padding: 16px 10px; font-size: .9em; line-height: 1.6; text-align: center; opacity: .65; }
 
   /* 独立设置弹窗：普通 fixed 容器（非 dialog，避免原生 ::backdrop 变暗遮罩），
-     右对齐、高度随内容自适应但不超过视口、宽度取大屏手机宽度。 */
+     贴右边缘、上下顶满视口（顶天立地）、宽度取大屏手机宽度；无阴影、无圆角。 */
   #gc-settings-modal {
     position: fixed;
     z-index: 9995;
-    top: 12px;
-    right: 12px;
+    top: 0;
+    right: 0;
+    bottom: 0;
     display: flex;
-    width: min(480px, calc(100vw - 24px));
-    max-height: calc(100dvh - 24px);
+    width: min(480px, 100vw);
     overflow: hidden;
     flex-direction: column;
     color: var(--SmartThemeBodyColor);
     font: inherit;
     text-align: left;
     background: var(--SmartThemeBlurTintColor);
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 12px;
-    box-shadow: 0 8px 30px var(--black70a);
+    border-left: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 0;
+    box-shadow: none;
   }
   .gc-settings-modal-head {
     display: flex;
