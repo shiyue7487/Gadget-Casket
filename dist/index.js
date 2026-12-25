@@ -1284,7 +1284,7 @@ function detectHostTheme() {
 function applyFabTheme() {
   const mode = settings.fabStyle.theme;
   const resolved = mode === "auto" ? detectHostTheme() : mode;
-  for (const id of ["gc-fab", "gc-fab-tray", "gc-fab-capsule", "gc-panel"]) {
+  for (const id of ["gc-fab", "gc-fab-tray", "gc-fab-capsule", "gc-panel", "gc-settings-modal"]) {
     const el = byId(id);
     if (el && el.dataset.gcTheme !== resolved) el.dataset.gcTheme = resolved;
   }
@@ -1300,7 +1300,7 @@ function applyFabTheme() {
     if (toggle.getAttribute("aria-label") !== title) toggle.setAttribute("aria-label", title);
     if (toggle.dataset.gcTheme !== mode) toggle.dataset.gcTheme = mode;
   }
-  document.querySelectorAll("[data-gc-theme]").forEach((button) => {
+  document.querySelectorAll("button[data-gc-theme]").forEach((button) => {
     button.classList.toggle("active", button.dataset.gcTheme === mode);
   });
 }
