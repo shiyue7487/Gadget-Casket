@@ -571,7 +571,10 @@ function createPopButton(label, subtitle, handler) {
   button.type = "button";
   button.title = subtitle ? `${label} · ${subtitle}` : label;
   button.append(createElement("strong", "", label), createElement("span", "", subtitle || "点击执行"));
-  button.addEventListener("click", async () => {
+  button.addEventListener("click", async (event) => {
+    // 弹层内的点击不该冒泡到 document 的「点外部关闭」监听；执行期间若弹层被重绘，
+    // event.target 会脱离 DOM 而被误判成外部点击，导致弹层意外收起。
+    event.stopPropagation();
     try {
       await handler();
     } catch (error) {
@@ -1347,7 +1350,8 @@ async function executeCustomQuick(entry) {
   const rawContent = String(entry.content || "");
   const { text, cursor } = resolveQuickText(rawContent);
   if (!text.trim()) throw new Error(`「${entry.label}」还没有填写内容`);
-  closePopover();
+  // 不在这里关闭弹层：原生快捷回复栏点完依旧展开，匣子的「我的快捷输入」也应能连点。
+  // 需要收起弹层的入口（收进匣子的 QR / 悬浮按钮 / 菜单镜像）由各自 handler 显式关闭。
 
   if (entry.action === "command") {
     if (!rawContent.trim().startsWith("/")) throw new Error("执行指令的内容必须以 / 开头");
