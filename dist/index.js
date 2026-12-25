@@ -87,10 +87,12 @@ const DEFAULT_SETTINGS = {
   wandTucked: [],
   wandHidden: [],
   qrTucked: [],
+  qrModes: {},
   qrBindings: {},
   fabTucked: [],
   fabQr: [],
   fabHidden: [],
+  trayItems: { plot: [], schedule: [] },
   fabMiniSize: 48,
   fabStyle: { autoSize: true, opacity: 88, blur: 8, theme: "auto" },
   quickReplies: { global: [], characters: {} },
@@ -116,8 +118,8 @@ let automationRunning = false;
 let lastFloorToken = "";
 let generationSequence = 0;
 const batchSelections = { quick: new Set(), auto: new Set() };
-const tableEditing = { fab: false, wand: false };
-const tableDrafts = { fab: null, wand: null };
+const tableEditing = { fab: false, wand: false, qr: false };
+const tableDrafts = { fab: null, wand: null, qr: null };
 let tablePointer = null;
 let suppressTableClickUntil = 0;
 
@@ -188,6 +190,11 @@ function normalizeSettings(value) {
     fabHidden = fabTucked;
     fabTucked = [];
   }
+  // 悬浮条改造：旧的「收进胶囊」不再存在，统一迁到「收纳到 QR」。
+  if (fabTucked.length) {
+    fabQr = [...new Set([...fabQr, ...fabTucked])];
+    fabTucked = [];
+  }
   const globalQuick = Array.isArray(source.quickReplies?.global) ? source.quickReplies.global.map(normalizeQuick) : [];
   if (source.seededDefaults !== true) {
     for (const item of BUILTIN_QUICK) {
@@ -221,10 +228,15 @@ function normalizeSettings(value) {
       : [],
     wandHidden: stringList(source.wandHidden),
     qrTucked: stringList(source.qrTucked),
+    qrModes: Object.fromEntries(Object.entries(asObject(source.qrModes)).filter(([, mode]) => ["show", "tuck", "hidden"].includes(mode)).map(([key, mode]) => [String(key), mode])),
     qrBindings: Object.fromEntries(Object.entries(asObject(source.qrBindings)).filter(([, avatar]) => typeof avatar === "string").map(([name, avatar]) => [String(name), String(avatar)])),
     fabTucked,
     fabQr,
     fabHidden,
+    trayItems: {
+      plot: (Array.isArray(source.trayItems?.plot) ? source.trayItems.plot : []).map(normalizeQuick),
+      schedule: (Array.isArray(source.trayItems?.schedule) ? source.trayItems.schedule : []).map(normalizeQuick),
+    },
     quickReplies: {
       global: globalQuick,
       characters: normalizeCharacterMap(source.quickReplies?.characters, normalizeQuick),
@@ -253,7 +265,7 @@ function normalizeSettings(value) {
       };
     })(),
     appearance: { ...DEFAULT_SETTINGS.appearance, ...asObject(source.appearance) },
-    qrBar: { focusOnly: true },
+    qrBar: { focusOnly: source.qrBar?.focusOnly !== false },
     floorShortcut: {
       keep: Math.min(200, Math.max(1, Math.round(Number(source.floorShortcut?.keep) || 15))),
       editBefore: source.floorShortcut?.editBefore === true,
@@ -582,7 +594,7 @@ function addPopSection(title, buttons) {
 
 function qrTuckedRecords() {
   if (!settings.entries.qr) return [];
-  return qrRecords().filter(qrAvailable);
+  return qrRecords().filter((record) => qrAvailable(record) && qrModeOf(record.setName) === "tuck");
 }
 
 function renderPopover() {
@@ -940,30 +952,70 @@ function ensureCharacterQrBindings() {
   if (changed) saveSettings();
 }
 
+// QR 三态：show（原位显示，像 QR 助手白名单）/ tuck（收纳到卡面匣子）/ hidden（彻底不显示）。
+// 三态按 QR 组（set）控制；默认 tuck。绑定到其它角色的组同样不显示。
+function qrModeOf(setName) {
+  return settings.qrModes?.[setName] || "tuck";
+}
+
+function applyQrAssistantWhitelist() {
+  // QR 助手关闭时白名单不生效，万物匣子自己用 class 控制即可；这里只在它存在时同步。
+  const assistant = extension_settings["qr-assistant"];
+  if (!assistant || !Array.isArray(assistant.whitelist)) return;
+  const wanted = new Set(assistant.whitelist);
+  const setModes = qrSetRecords();
+  for (const record of setModes) {
+    const key = `QRV2::${record.setName}`;
+    if (qrModeOf(record.setName) === "show") wanted.add(key);
+    else wanted.delete(key);
+  }
+  const next = [...wanted];
+  if (next.length !== assistant.whitelist.length || next.some((key, i) => key !== assistant.whitelist[i])) {
+    assistant.whitelist = next;
+    saveSettingsDebounced();
+  }
+}
+
 function applyQrTuck() {
   if (!isFeatureEnabled("tuck") || !settings.entries.qr) {
-    document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => button.classList.remove("gc-qr-tucked"));
+    document.querySelectorAll(".qr--button.gc-qr-tucked, .qr--button.gc-qr-hidden, .qr--button.gc-qr-show").forEach((button) => {
+      button.classList.remove("gc-qr-tucked", "gc-qr-hidden", "gc-qr-show");
+    });
     return;
   }
   ensureCharacterQrBindings();
-  const desired = new Set();
+  const tucked = new Set();
+  const hidden = new Set();
+  const shown = new Set();
   for (const record of qrRecords()) {
-    // 默认接管并合并原生 QR；绑定到其它角色的记录同样不显示。
-    if (record.qr.dom?.isConnected) {
-      record.qr.dom.classList.add("gc-qr-tucked");
-      desired.add(record.qr.dom);
+    const dom = record.qr.dom;
+    if (!dom?.isConnected) continue;
+    const mode = qrModeOf(record.setName);
+    if (mode === "show") {
+      dom.classList.remove("gc-qr-tucked", "gc-qr-hidden");
+      dom.classList.add("gc-qr-show");
+      shown.add(dom);
+    } else if (mode === "hidden" || !qrAvailable(record)) {
+      dom.classList.add("gc-qr-hidden");
+      dom.classList.remove("gc-qr-tucked", "gc-qr-show");
+      hidden.add(dom);
+    } else {
+      dom.classList.add("gc-qr-tucked");
+      dom.classList.remove("gc-qr-hidden", "gc-qr-show");
+      tucked.add(dom);
     }
   }
-  // 只清理不该收起的按钮，避免每次都先全删再加导致 MutationObserver 反馈循环。
-  document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => {
-    if (!desired.has(button)) button.classList.remove("gc-qr-tucked");
-  });
+  // 只清理不该保留的按钮，避免「先全删再加」触发 MutationObserver 反馈循环。
+  document.querySelectorAll(".qr--button.gc-qr-tucked").forEach((button) => { if (!tucked.has(button)) button.classList.remove("gc-qr-tucked"); });
+  document.querySelectorAll(".qr--button.gc-qr-hidden").forEach((button) => { if (!hidden.has(button)) button.classList.remove("gc-qr-hidden"); });
+  document.querySelectorAll(".qr--button.gc-qr-show").forEach((button) => { if (!shown.has(button)) button.classList.remove("gc-qr-show"); });
+  applyQrAssistantWhitelist();
 }
 
 // ---------- 第三方悬浮按钮收纳 ----------
 
-const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray", "gc-fab-capsule"]);
-const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-fab-capsule, #gc-popover, #gc-settings-modal, #gc-panel, #gc-extension-controls, #options, #extensionsMenu";
+const FAB_IGNORE_IDS = new Set(["gc-fab", "gc-fab-tray"]);
+const FAB_IGNORE_SELECTORS = "#gc-fab, #gc-fab-tray, #gc-popover, #gc-settings-modal, #gc-panel, #gc-extension-controls, #options, #extensionsMenu";
 // 悬浮按钮列表做缓存：DOM 持续变化（消息流、动画）时不再每帧全量扫描。
 let fabCache = [];
 let fabDebounce = 0;
@@ -1016,7 +1068,6 @@ function markFabDirty() {
 }
 
 function fabAction(key) {
-  if (settings.fabTucked.includes(key)) return "fab";
   if (settings.fabQr.includes(key)) return "qr";
   if (settings.fabHidden.includes(key)) return "hidden";
   return "";
@@ -1028,15 +1079,23 @@ function wandAction(key) {
   return "";
 }
 
+function qrDisplayAction(key) {
+  return qrModeOf(key);
+}
+
 function tableDisplayAction(kind, key) {
-  if (!tableEditing[kind]) return kind === "fab" ? fabAction(key) : wandAction(key);
+  if (!tableEditing[kind]) {
+    if (kind === "fab") return fabAction(key);
+    if (kind === "qr") return qrDisplayAction(key);
+    return wandAction(key);
+  }
   const draft = tableDrafts[kind];
   if (kind === "fab") {
     if (draft.fabHidden.includes(key)) return "hidden";
     if (draft.fabQr.includes(key)) return "qr";
-    if (draft.fabTucked.includes(key)) return "fab";
     return "";
   }
+  if (kind === "qr") return draft.qrModes[key] || "tuck";
   if (draft.wandHidden.includes(key)) return "hidden";
   return draft.wandTucked.some((item) => item.key === key) ? "tuck" : "";
 }
@@ -1054,14 +1113,17 @@ function syncTableEditButtons(kind) {
 }
 
 function renderTableManager(kind) {
-  kind === "fab" ? renderFabManage() : renderWandManage();
+  if (kind === "fab") renderFabManage();
+  else if (kind === "qr") renderQrManage();
+  else renderWandManage();
 }
 
 function startTableEdit(kind) {
   tableDrafts[kind] = kind === "fab" ? {
-    fabTucked: [...settings.fabTucked],
     fabQr: [...settings.fabQr],
     fabHidden: [...settings.fabHidden],
+  } : kind === "qr" ? {
+    qrModes: { ...settings.qrModes },
   } : {
     wandTucked: settings.wandTucked.map((item) => ({ ...item })),
     wandHidden: [...settings.wandHidden],
@@ -1076,9 +1138,10 @@ function finishTableEdit(kind, apply) {
   const draft = tableDrafts[kind];
   if (apply) {
     if (kind === "fab") {
-      settings.fabTucked = [...draft.fabTucked];
       settings.fabQr = [...draft.fabQr];
       settings.fabHidden = [...draft.fabHidden];
+    } else if (kind === "qr") {
+      settings.qrModes = { ...draft.qrModes };
     } else {
       settings.wandTucked = draft.wandTucked.map((item) => ({ ...item }));
       settings.wandHidden = [...draft.wandHidden];
@@ -1089,9 +1152,12 @@ function finishTableEdit(kind, apply) {
   tablePointer = null;
   if (apply) {
     saveSettings();
-    kind === "fab" ? applyEntrySettings() : applyWandTuck();
+    if (kind === "fab") applyEntrySettings();
+    else if (kind === "qr") applyQrTuck();
+    else applyWandTuck();
   }
   renderTableManager(kind);
+  if (!byId("gc-popover").hidden) renderPopover();
   setStatus(apply ? "表格修改已统一保存并应用。" : "已取消本次表格修改，原有设置未改变。");
 }
 
@@ -1118,7 +1184,7 @@ function createTableCheck(kind, key, action, current) {
 }
 
 function applyFabTuck() {
-  // 总开关/收拢关闭时恢复原生按钮；仅收拢到悬浮球的项目受悬浮球分开关影响。
+  // 总开关/收拢关闭时恢复原生按钮。
   if (!isFeatureEnabled("tuck")) {
     document.querySelectorAll(".gc-fab-tucked").forEach((el) => el.classList.remove("gc-fab-tucked"));
     return;
@@ -1126,7 +1192,7 @@ function applyFabTuck() {
   const desired = new Set();
   for (const record of fabRecords()) {
     const action = fabAction(record.key);
-    const hidden = action === "hidden" || action === "qr" || (action === "fab" && isFeatureEnabled("fab"));
+    const hidden = action === "hidden" || action === "qr";
     record.element.classList.toggle("gc-fab-tucked", hidden);
     if (hidden) desired.add(record.element);
   }
@@ -1156,41 +1222,49 @@ function fabIcon(record) {
   return createElement("span", "gc-fab-mini-glyph", "•");
 }
 
+const TRAY_GROUPS = [
+  { id: "plot", title: "剧情推动选项" },
+  { id: "schedule", title: "日程表" },
+];
+
 function renderFabTray() {
   const tray = byId("gc-fab-tray");
   if (!tray) return;
   tray.replaceChildren();
-  // 打开胶囊时直接用缓存渲染，避免全量扫描造成点击延迟；缓存由设置面板操作和防抖重扫保持新鲜。
-  const records = fabRecords().filter((record) => fabAction(record.key) === "fab");
-  for (const record of records) {
-    const bubble = createElement("button", "gc-fab-mini");
-    bubble.type = "button";
-    bubble.title = record.label;
-    bubble.setAttribute("aria-label", record.label);
-    if (record.element.querySelector("img")) bubble.classList.add("has-image");
-    bubble.append(fabIcon(record));
-    bubble.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      simulatePointerClick(record.element);
-    });
-    tray.append(bubble);
+  let count = 0;
+  for (const group of TRAY_GROUPS) {
+    const items = (settings.trayItems?.[group.id] || []).filter((entry) => entry.enabled);
+    if (!items.length) continue;
+    tray.append(createElement("div", "gc-fab-tray-title", group.title));
+    for (const item of items) {
+      const button = createElement("button", "gc-fab-tray-item", item.label);
+      button.type = "button";
+      button.title = `${item.label} · ${ACTIONS[item.action]}`;
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeFabTray();
+        executeCustomQuick(item).catch((error) => reportError(error, "悬浮条指令执行失败"));
+      });
+      tray.append(button);
+      count += 1;
+    }
   }
   const tools = toolsForPlacement("fab");
   for (const tool of tools) {
-    const bubble = createElement("button", "gc-fab-mini");
-    bubble.type = "button";
-    bubble.title = tool.label;
-    bubble.setAttribute("aria-label", tool.label);
-    bubble.append(createElement("i", tool.icon));
-    bubble.addEventListener("click", (event) => {
+    const button = createElement("button", "gc-fab-tray-item", tool.label);
+    button.type = "button";
+    button.title = tool.title;
+    button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      closeFabTray();
       runTool(tool).catch((error) => reportError(error, "工具执行失败"));
     });
-    tray.append(bubble);
+    tray.append(button);
+    count += 1;
   }
-  if (!records.length && !tools.length) tray.append(createElement("div", "gc-empty", "还没有收起悬浮按钮或工具。到扩展设置勾选要收起的项目。"));
+  if (!count) tray.append(createElement("div", "gc-empty", "还没有指令。到「工具箱」添加剧情推动选项或日程表。"));
 }
 
 function detectHostTheme() {
@@ -1212,9 +1286,21 @@ function detectHostTheme() {
 function applyFabTheme() {
   const mode = settings.fabStyle.theme;
   const resolved = mode === "auto" ? detectHostTheme() : mode;
-  for (const id of ["gc-fab-capsule", "gc-fab", "gc-panel"]) {
+  for (const id of ["gc-fab", "gc-fab-tray", "gc-fab-capsule", "gc-panel"]) {
     const el = byId(id);
     if (el && el.dataset.gcTheme !== resolved) el.dataset.gcTheme = resolved;
+  }
+  const toggle = byId("gc-theme-toggle");
+  if (toggle) {
+    const label = mode === "auto" ? (resolved === "light" ? "跟随·浅" : "跟随·深")
+      : mode === "light" ? "☀ 白天" : "☾ 黑夜";
+    const title = mode === "auto" ? "当前：跟随酒馆主题（点一下切白天）"
+      : mode === "light" ? "当前：白天皮肤（点一下切黑夜）"
+      : "当前：黑夜皮肤（点一下切跟随主题）";
+    if (toggle.textContent !== label) toggle.textContent = label;
+    if (toggle.title !== title) toggle.title = title;
+    if (toggle.getAttribute("aria-label") !== title) toggle.setAttribute("aria-label", title);
+    if (toggle.dataset.gcTheme !== mode) toggle.dataset.gcTheme = mode;
   }
   document.querySelectorAll("[data-gc-theme]").forEach((button) => {
     button.classList.toggle("active", button.dataset.gcTheme === mode);
@@ -1751,13 +1837,13 @@ function applyAppearance(retry = false) {
 
 // ---------- 管理面板 ----------
 
-// 五格分页：快速回复 / QR / 悬浮球 / 魔法棒 / 皮肤。
+// 底栏五页：指令 / 工具箱 / QR / 悬浮球 / 魔法棒；标题栏两页：皮肤 / 设置。
 function switchPanelTab(tab) {
-  if (!["quick", "qr", "fab", "wand", "skin"].includes(tab)) return;
+  if (!["quick", "toolbox", "qr", "fab", "wand", "skin", "settings"].includes(tab)) return;
   document.querySelectorAll("#gc-panel [data-gc-panel]").forEach((section) => {
     section.hidden = section.dataset.gcPanel !== tab;
   });
-  document.querySelectorAll("#gc-panel [data-gc-tab]").forEach((button) => {
+  document.querySelectorAll("#gc-settings-modal [data-gc-tab]").forEach((button) => {
     const active = button.dataset.gcTab === tab;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
@@ -1765,9 +1851,10 @@ function switchPanelTab(tab) {
   // 切到收拢管理页时刷新一次，保证其它扩展后加的按钮也能出现。
   if (tab === "fab") renderFabManage();
   if (tab === "wand") renderWandManage();
-  if (tab === "qr") {
-    renderQrManage();
+  if (tab === "qr") renderQrManage();
+  if (tab === "toolbox") {
     renderToolbox();
+    renderTrayManage();
   }
 }
 
@@ -2061,6 +2148,68 @@ function renderToolbox() {
   }
 }
 
+function createTrayCard(item, groupId) {
+  const card = createElement("article", "gc-editor-item");
+  card.dataset.gcTray = groupId;
+  card.dataset.id = item.id;
+  const top = createElement("div", "gc-editor-top");
+  const label = createInput("label", item.label, "指令名称");
+  label.setAttribute("aria-label", "指令名称");
+  top.append(label, createCheck("enabled", "启用", item.enabled));
+  const fields = createElement("div", "gc-editor-fields");
+  const content = createElement("textarea", "gc-textarea text_pole");
+  content.value = item.content;
+  content.dataset.field = "content";
+  content.placeholder = "输入这条指令的内容；支持真实换行与 {{cursor}}";
+  content.spellcheck = false;
+  const contentField = createField("内容", content, true);
+  const tools = createElement("div", "gc-editor-tools");
+  tools.append(
+    createEditorTool("插入光标", CURSOR_MARKER, "填入输入框后，光标停在这个标记的位置"),
+    createEditorTool("换行", "\n", "在编辑框当前位置插入换行"),
+  );
+  contentField.append(tools);
+  const action = createSelect("action", ACTIONS, item.action);
+  fields.append(contentField, createField("点击后的动作", action));
+  if (["fill", "send"].includes(item.action)) {
+    fields.append(createField("输入写入方式", createSelect("writeMode", WRITE_MODES, item.writeMode)));
+  }
+  const bottom = createElement("div", "gc-editor-bottom");
+  const controls = createElement("span", "gc-item-controls");
+  const del = createElement("button", "gc-button menu_button redWarningBG", "删除");
+  del.type = "button";
+  del.dataset.gcTrayDelete = groupId;
+  del.dataset.id = item.id;
+  controls.append(del);
+  bottom.append(createElement("span", "gc-item-kind", ACTIONS[item.action]), controls);
+  card.append(top, fields, bottom);
+  return card;
+}
+
+function renderTrayManage() {
+  for (const group of TRAY_GROUPS) {
+    const host = byId(`gc-tray-${group.id}-list`);
+    if (!host) continue;
+    host.replaceChildren();
+    const items = settings.trayItems?.[group.id] || [];
+    if (!items.length) {
+      host.append(createElement("div", "gc-empty", "还没有指令，点「新增」添加。"));
+      continue;
+    }
+    for (const item of items) host.append(createTrayCard(item, group.id));
+  }
+}
+
+function addTrayItem(groupId) {
+  if (!Object.hasOwn(settings.trayItems || {}, groupId)) return;
+  const item = normalizeQuick({ label: `新${groupId === "plot" ? "剧情选项" : "日程"}`, content: "" });
+  settings.trayItems[groupId].push(item);
+  saveSettings();
+  renderTrayManage();
+  renderFabTray();
+  setStatus("已新增指令，填写内容后即会显示在悬浮条里。");
+}
+
 function renderAutomationList() {
   const host = byId("gc-auto-list");
   if (!host) return;
@@ -2200,19 +2349,33 @@ function renderNativeQrSets(host, records) {
 }
 
 function renderQrManage() {
-  const globalHost = byId("gc-qr-global-native");
-  const characterHost = byId("gc-qr-character-native");
-  if (!globalHost || !characterHost) return;
+  const host = byId("gc-qr-manage");
+  if (!host) return;
+  host.replaceChildren();
   if (!globalThis.quickReplyApi?.settings) {
-    renderNativeQrSets(globalHost, []);
-    renderNativeQrSets(characterHost, []);
-    globalHost.firstElementChild.textContent = "未检测到 Quick Reply。";
+    host.append(createElement("div", "gc-empty", "未检测到 Quick Reply。"));
+    syncTableEditButtons("qr");
     return;
   }
-  ensureCharacterQrBindings();
-  const records = qrSetRecords();
-  renderNativeQrSets(globalHost, records.filter((record) => record.scope !== "character" && !record.boundAvatar));
-  renderNativeQrSets(characterHost, records.filter((record) => record.scope === "character" || Boolean(record.boundAvatar)));
+  const sets = qrSetRecords();
+  if (!sets.length) {
+    host.append(createElement("div", "gc-empty", "当前没有原生 QR 组。"));
+    syncTableEditButtons("qr");
+    return;
+  }
+  for (const set of sets) {
+    const current = tableDisplayAction("qr", set.setName);
+    const row = createElement("div", "gc-table-row");
+    row.append(createElement("span", "gc-table-name", set.setName));
+    row.append(
+      createTableCheck("qr", set.setName, "show", current),
+      createTableCheck("qr", set.setName, "tuck", current),
+      createTableCheck("qr", set.setName, "hidden", current),
+    );
+    row.title = set.setName;
+    host.append(row);
+  }
+  syncTableEditButtons("qr");
 }
 
 function renderFabManage() {
@@ -2223,10 +2386,9 @@ function renderFabManage() {
   if (!records.length) host.append(createElement("div", "gc-empty", "未检测到其它扩展的悬浮按钮。"));
   for (const record of records) {
     const current = tableDisplayAction("fab", record.key);
-    const row = createElement("div", "gc-table-row");
+    const row = createElement("div", "gc-table-row gc-fab-row");
     row.append(createElement("span", "gc-table-name", record.label));
     row.append(
-      createTableCheck("fab", record.key, "fab", current),
       createTableCheck("fab", record.key, "qr", current),
       createTableCheck("fab", record.key, "hidden", current),
     );
@@ -2244,6 +2406,7 @@ function refreshManager() {
   renderWandManage();
   renderQrManage();
   renderToolbox();
+  renderTrayManage();
 }
 
 function addItem(kind, requestedScope = "") {
@@ -2271,6 +2434,18 @@ function collectionForCard(card, kind) {
 }
 
 function updateEditorField(target) {
+  const trayCard = target.closest("[data-gc-tray]");
+  if (trayCard) {
+    const field = target.dataset.field;
+    const groupId = trayCard.dataset.gcTray;
+    const item = settings.trayItems?.[groupId]?.find((entry) => entry.id === trayCard.dataset.id);
+    if (!item || !field) return;
+    item[field] = target.type === "checkbox" ? target.checked : target.value;
+    saveSettings();
+    renderFabTray();
+    if (field === "action") renderTrayManage();
+    return;
+  }
   const card = target.closest("[data-gc-item]");
   const field = target.dataset.field;
   if (!card || !field) return;
@@ -2329,13 +2504,12 @@ function updateTableChoice(target, enabled) {
   }
   const draft = tableDrafts[kind];
   if (kind === "fab") {
-    draft.fabTucked = draft.fabTucked.filter((item) => item !== key);
     draft.fabQr = draft.fabQr.filter((item) => item !== key);
     draft.fabHidden = draft.fabHidden.filter((item) => item !== key);
-    if (enabled) {
-      const field = action === "fab" ? "fabTucked" : action === "qr" ? "fabQr" : "fabHidden";
-      draft[field].push(key);
-    }
+    if (enabled) draft[action === "qr" ? "fabQr" : "fabHidden"].push(key);
+  } else if (kind === "qr") {
+    if (enabled) draft.qrModes[key] = action;
+    else delete draft.qrModes[key];
   } else {
     draft.wandHidden = draft.wandHidden.filter((item) => item !== key);
     draft.wandTucked = draft.wandTucked.filter((item) => item.key !== key);
@@ -2414,25 +2588,6 @@ function handleTuckChange(target) {
     setStatus(target.checked ? "已收进匣子。" : "已放回菜单。");
     return true;
   }
-  if ("qrTuck" in target.dataset) {
-    const key = target.dataset.qrTuck;
-    if (target.checked && !settings.qrTucked.includes(key)) settings.qrTucked.push(key);
-    if (!target.checked) settings.qrTucked = settings.qrTucked.filter((item) => item !== key);
-    saveSettings();
-    applyQrTuck();
-    setStatus(target.checked ? "已收进快捷回复匣子。" : "已放回快捷栏。");
-    return true;
-  }
-  if ("fabTuck" in target.dataset) {
-    const key = target.dataset.fabTuck;
-    if (target.checked && !settings.fabTucked.includes(key)) settings.fabTucked.push(key);
-    if (!target.checked) settings.fabTucked = settings.fabTucked.filter((item) => item !== key);
-    saveSettings();
-    applyFabTuck();
-    renderFabTray();
-    setStatus(target.checked ? "已收起悬浮按钮。" : "已放回原处。");
-    return true;
-  }
   return false;
 }
 
@@ -2507,6 +2662,19 @@ async function handlePanelClick(event) {
   }
   if (button.hasAttribute("data-gc-add-quick")) return addItem("quick", button.dataset.gcAddQuick);
   if (button.hasAttribute("data-gc-add-auto")) return addItem("auto");
+  if (button.dataset.gcAddTray) return addTrayItem(button.dataset.gcAddTray);
+  if (button.dataset.gcTrayDelete) {
+    const groupId = button.dataset.gcTrayDelete;
+    const items = settings.trayItems?.[groupId];
+    const index = items?.findIndex((item) => item.id === button.dataset.id) ?? -1;
+    if (index < 0 || !globalThis.confirm("确定删除这条指令吗？")) return;
+    items.splice(index, 1);
+    saveSettings();
+    renderTrayManage();
+    renderFabTray();
+    setStatus("指令已删除。");
+    return;
+  }
   if (button.dataset.toolPlacement) {
     const id = button.dataset.toolPlacement;
     const place = button.dataset.place;
@@ -2519,13 +2687,12 @@ async function handlePanelClick(event) {
     return;
   }
   if (button.dataset.gcTheme) {
-    const theme = button.dataset.gcTheme;
-    if (["auto", "light", "dark"].includes(theme) && settings.fabStyle.theme !== theme) {
-      settings.fabStyle.theme = theme;
-      saveSettings();
-      applyFabTheme();
-    }
-    setStatus(theme === "auto" ? "悬浮球配色：跟随酒馆主题。" : theme === "light" ? "悬浮球配色：浅色。" : "悬浮球配色：深色。");
+    const cur = ["auto", "light", "dark"].includes(settings.fabStyle.theme) ? settings.fabStyle.theme : "auto";
+    const theme = cur === "auto" ? "light" : cur === "light" ? "dark" : "auto";
+    settings.fabStyle.theme = theme;
+    saveSettings();
+    applyFabTheme();
+    setStatus(theme === "auto" ? "悬浮球皮肤：跟随酒馆主题。" : theme === "light" ? "悬浮球皮肤：白天。" : "悬浮球皮肤：黑夜。");
     return;
   }
   if (button.dataset.gcAutoScope) {
@@ -2771,17 +2938,15 @@ function closeSettingsModal() {
 function closeFabTray() {
   const tray = byId("gc-fab-tray");
   if (tray) tray.hidden = true;
-  byId("gc-fab")?.classList.remove("gc-fab-open");
-  byId("gc-fab-capsule")?.classList.remove("gc-capsule-open");
   byId("gc-fab")?.setAttribute("aria-expanded", "false");
 }
 
 function applyFabVisibility() {
   const fab = byId("gc-fab");
-  const capsule = byId("gc-fab-capsule");
+  const tray = byId("gc-fab-tray");
   const visible = isFeatureEnabled("fab");
   if (fab) fab.hidden = !visible;
-  if (capsule) capsule.hidden = !visible;
+  if (tray && !visible) tray.hidden = true;
   if (!visible) closeFabTray();
   if (!visible && popAnchor === fab) closePopover();
 }
@@ -2834,18 +2999,9 @@ function bindEvents() {
     event.stopPropagation();
     const tray = byId("gc-fab-tray");
     if (!tray) return;
-    // 没有可展开的小球时，直接打开匣子弹层，避免在胶囊里显示一段空提示。
-    const hasMini = (settings.fabTucked.length > 0 || toolsForPlacement("fab").length > 0) && isFeatureEnabled("fab");
-    if (!hasMini) {
-      closeFabTray();
-      togglePopover(fab);
-      return;
-    }
     if (tray.hidden) {
       renderFabTray();
       tray.hidden = false;
-      fab.classList.add("gc-fab-open");
-      byId("gc-fab-capsule")?.classList.add("gc-capsule-open");
       fab.setAttribute("aria-expanded", "true");
     } else {
       closeFabTray();
@@ -2937,7 +3093,7 @@ function scheduleSync() {
 
 function startObservers() {
   const domObserver = new MutationObserver((mutations) => {
-    const ownUi = "#gc-fab-capsule, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-promptbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
+    const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-promptbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
     // 胶囊重绘不能再次触发按钮重扫，否则会每 300ms 自行重绘一次。
     if (mutations.every((mutation) => mutation.target.closest?.(ownUi))) return;
     scheduleSync();
@@ -2947,6 +3103,15 @@ function startObservers() {
 
   const imageObserver = new MutationObserver(scheduleImageScan);
   imageObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+
+  let themeSyncTimer = 0;
+  const themeObserver = new MutationObserver(() => {
+    if (settings.fabStyle.theme !== "auto") return;
+    clearTimeout(themeSyncTimer);
+    themeSyncTimer = setTimeout(applyFabTheme, 120);
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
+  themeObserver.observe(document.body, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
 }
 
 async function initialize() {
