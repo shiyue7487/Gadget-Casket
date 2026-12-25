@@ -53,12 +53,13 @@ const VARIABLE_OPERATORS = {
   greater: "大于",
 };
 const AUTOMATION_LIMITS = { perEvent: 3, perMinute: 10, logs: 100, runs: 500 };
-// 内置提示词（心声/对话）对齐「输入助手」：往光标处插入【】标记、不发送。
-// 提示词单独排在输入框上方，不进左下角固定栏，也不塞进匣子弹层。
-// content 里的 {{cursor}} 决定插入后光标停在标记末尾，方便直接接着写。
-const BUILTIN_QUICK = [
-  { id: "builtin-heart", label: "心声", content: "【心声】{{cursor}}", action: "fill", writeMode: "cursor", showOnBar: false },
-  { id: "builtin-dialogue", label: "对话", content: "【对话】{{cursor}}", action: "fill", writeMode: "cursor", showOnBar: false },
+// 内置「心声 / 对话」通过酒馆原生 Quick Reply API（globalThis.quickReplyApi）注册：
+// 独立 QR 组 disableSend + injectInput，点击后只把【心声】/【对话】填进输入框、不发送，
+// 不再自造 #gc-promptbar 与自定义写入逻辑；用户可在原生 QR 设置里直接改或删。
+const NATIVE_PROMPT_SET = "万物匣子·提示词";
+const NATIVE_PROMPT_ITEMS = [
+  { label: "心声", message: "【心声】" },
+  { label: "对话", message: "【对话】" },
 ];
 // 工具箱与提示词分开：工具可分别放在拓展栏、快捷回复、悬浮窗。
 const TOOL_DEFS = [
@@ -101,7 +102,7 @@ const DEFAULT_SETTINGS = {
   appearance: { hdAvatar: false, preserveColor: false },
   qrBar: { focusOnly: true },
   floorShortcut: { keep: 15, editBefore: false },
-  toolPlacement: { hideFloors: "quick", refreshTheme: "wand" },
+  toolPlacement: { hideFloors: "wand", refreshTheme: "wand" },
   seededDefaults: false,
 };
 
@@ -196,22 +197,10 @@ function normalizeSettings(value) {
     fabTucked = [];
   }
   const globalQuick = Array.isArray(source.quickReplies?.global) ? source.quickReplies.global.map(normalizeQuick) : [];
-  if (source.seededDefaults !== true) {
-    for (const item of BUILTIN_QUICK) {
-      if (!globalQuick.some((entry) => entry.id === item.id)) globalQuick.push(normalizeQuick(item));
-    }
-  }
-  // 一次性迁移：把旧版内置的「心声/对话」（发送并生成 + 钉在左下角）改成
-  // 「输入助手」式（插入【】标记到光标、不发送、不固定在输入栏）。只改内容未变的项，
-  // 避免覆盖用户自己改过的同名内置项。
-  if (source.builtinQuickV2 !== true) {
-    const oldContents = new Set([
-      "请用第一人称补充角色此刻的内心独白，只写心声，不要直接说出口。",
-      "请继续当前场景中的角色对话，保持角色性格与上下文一致。",
-    ]);
-    for (const item of BUILTIN_QUICK) {
-      const existing = globalQuick.find((entry) => entry.id === item.id);
-      if (existing && oldContents.has(existing.content)) Object.assign(existing, normalizeQuick(item));
+  // dev.41 一次性迁移：旧版自造的内置「心声/对话」已改由原生 QR 组提供，清掉旧内置项。
+  if (source.nativePromptQr !== true) {
+    for (let i = globalQuick.length - 1; i >= 0; i--) {
+      if (globalQuick[i].id === "builtin-heart" || globalQuick[i].id === "builtin-dialogue") globalQuick.splice(i, 1);
     }
   }
   return {
@@ -272,10 +261,15 @@ function normalizeSettings(value) {
     },
     toolPlacement: Object.fromEntries(TOOL_DEFS.map((tool) => {
       const raw = source.toolPlacement?.[tool.id];
-      return [tool.id, Object.hasOwn(TOOL_PLACEMENTS, raw) ? raw : DEFAULT_SETTINGS.toolPlacement[tool.id]];
+      // dev.41 一次性迁移：原默认放在左下角快捷回复栏的「隐藏楼层」移到拓展栏，
+      // 避免左下角凭空多出一个「隐藏」按钮；之后用户可在工具箱自行改位置。
+      const legacyQuick = source.toolPlacementMigrated !== true && tool.id === "hideFloors" && raw === "quick";
+      const resolved = legacyQuick ? "wand" : raw;
+      return [tool.id, Object.hasOwn(TOOL_PLACEMENTS, resolved) ? resolved : DEFAULT_SETTINGS.toolPlacement[tool.id]];
     })),
+    toolPlacementMigrated: true,
     seededDefaults: true,
-    builtinQuickV2: true,
+    nativePromptQr: true,
   };
 }
 
@@ -419,41 +413,45 @@ function pinnedCustomEntries() {
   return [
     ...settings.quickReplies.global,
     ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
-  ].filter((entry) => entry.enabled && entry.showOnBar && !BUILTIN_QUICK.some((item) => item.id === entry.id));
+  ].filter((entry) => entry.enabled && entry.showOnBar);
 }
 
 function toolsForPlacement(place) {
   return TOOL_DEFS.filter((tool) => settings.toolPlacement?.[tool.id] === place);
 }
 
-function ensurePromptBar() {
-  const form = byId("send_form");
-  if (!form) return;
-  let bar = byId("gc-promptbar");
-  if (!bar) {
-    bar = createElement("div", "gc-promptbar");
-    bar.id = "gc-promptbar";
-    const anchor = byId("nonQRFormItems") || form.firstElementChild;
-    form.insertBefore(bar, anchor);
-  }
-  const prompts = BUILTIN_QUICK
-    .map((def) => settings.quickReplies.global.find((entry) => entry.id === def.id))
-    .filter((entry) => entry && entry.enabled);
-  const signature = prompts.map((entry) => `${entry.id}:${entry.label}`).join("|");
-  if (bar.dataset.signature !== signature) {
-    bar.replaceChildren();
-    for (const entry of prompts) {
-      const button = createElement("button", "menu_button gc-prompt-button", entry.label);
-      button.type = "button";
-      button.title = `${entry.label} · 插入到输入框`;
-      button.addEventListener("click", () => {
-        executeCustomQuick(entry).catch((error) => reportError(error, "提示词执行失败"));
-      });
-      bar.append(button);
+// 通过酒馆原生 Quick Reply API 注册内置「心声 / 对话」：
+// 独立 QR 组设 disableSend + injectInput，点击只填入输入框、不发送；
+// 按钮外观、执行、持久化全走原生，用户可在原生 QR 设置里改或删。
+let nativePromptReady = false;
+let nativePromptBusy = false;
+async function ensureNativePromptQr() {
+  const api = globalThis.quickReplyApi;
+  if (!api || nativePromptReady || nativePromptBusy || !isEnabled() || !isFeatureEnabled("quickReplies")) return;
+  nativePromptBusy = true;
+  try {
+    let set = api.getSetByName(NATIVE_PROMPT_SET);
+    if (!set) {
+      set = await api.createSet(NATIVE_PROMPT_SET, { disableSend: true, injectInput: true, placeBeforeInput: false });
+    } else if (!set.disableSend || !set.injectInput) {
+      await api.updateSet(NATIVE_PROMPT_SET, { disableSend: true, injectInput: true });
     }
-    bar.dataset.signature = signature;
+    for (const item of NATIVE_PROMPT_ITEMS) {
+      if (!api.getQrByLabel(NATIVE_PROMPT_SET, item.label)) {
+        api.createQuickReply(NATIVE_PROMPT_SET, item.label, { message: item.message, showLabel: true, title: `${item.label} · 插入输入框` });
+      }
+    }
+    if (!api.listGlobalSets().includes(NATIVE_PROMPT_SET)) api.addGlobalSet(NATIVE_PROMPT_SET, true);
+    if (!settings.qrModes?.[NATIVE_PROMPT_SET]) {
+      settings.qrModes[NATIVE_PROMPT_SET] = "show";
+      saveSettings();
+    }
+    nativePromptReady = true;
+  } catch (error) {
+    reportError(error, "注册原生提示词快捷回复失败");
+  } finally {
+    nativePromptBusy = false;
   }
-  bar.hidden = !isEnabled() || !isFeatureEnabled("quickReplies") || !prompts.length;
 }
 
 function ensureSendBar() {
@@ -605,7 +603,7 @@ function renderPopover() {
   const unpinned = isFeatureEnabled("quickReplies") ? [
     ...settings.quickReplies.global,
     ...(avatar ? settings.quickReplies.characters[avatar] || [] : []),
-  ].filter((entry) => entry.enabled && !entry.showOnBar && !BUILTIN_QUICK.some((item) => item.id === entry.id)) : [];
+  ].filter((entry) => entry.enabled && !entry.showOnBar) : [];
 
   addPopSection("我的快捷输入", unpinned.map((entry) => createPopButton(
     entry.label,
@@ -2871,11 +2869,12 @@ async function importGadgetSettings(file) {
 function ensureExtensionControls() {
   const host = byId("extensions_settings2") || byId("extensions_settings");
   if (!host || byId("gc-extension-controls")) return;
-  // 扩展设置页：标题行只放总开关与名称；版本、更新、打开设置放到下一行。
-  // 设置面板本体已移到独立的 #gc-settings-modal（贴聊天框右边缘、无遮罩）。
-  const section = createElement("div", "gc-ext-controls");
+  // 扩展设置页：沿用酒馆原生 inline-drawer 标题栏（总开关 + 名称 + 原生展开箭头），
+  // 版本、更新、打开设置放到标题下一行 .inline-drawer-content，默认展开可见。
+  // 设置面板本体已移到独立的 #gc-settings-modal（贴右、无遮罩）。
+  const section = createElement("div", "inline-drawer");
   section.id = "gc-extension-controls";
-  const head = createElement("div", "gc-ext-head");
+  const head = createElement("div", "inline-drawer-toggle inline-drawer-header");
   const main = createElement("div", "gc-head-main");
   const master = document.createElement("input");
   master.type = "checkbox";
@@ -2913,9 +2912,14 @@ function ensureExtensionControls() {
   actions.append(update, open);
   const footer = createElement("div", "gc-ext-footer");
   footer.append(version, actions);
-  main.append(master, createElement("b", "", "万物匣子 · 测试版"));
+  footer.style.display = "block";
+  const chevron = createElement("div", "fa-solid fa-circle-chevron-up inline-drawer-icon up");
+  main.append(master, createElement("b", "", "万物匣子 · 测试版"), chevron);
   head.append(main);
-  section.append(head, footer);
+  const content = createElement("div", "inline-drawer-content");
+  content.append(footer);
+  content.style.display = "block";
+  section.append(head, content);
   host.append(section);
 }
 
@@ -2962,7 +2966,7 @@ function applyEntrySettings() {
   applyFabVisibility();
   applyFabMiniSize();
   applyFabTuck();
-  ensurePromptBar();
+  ensureNativePromptQr();
   ensureSendBar();
   ensureWandBlocks();
   ensureToolRows();
@@ -3083,7 +3087,7 @@ function scheduleSync() {
       applyFabVisibility();
       return;
     }
-    ensurePromptBar();
+    ensureNativePromptQr();
     ensureSendBar();
     ensureWandBlocks();
     ensureToolRows();
@@ -3095,7 +3099,7 @@ function scheduleSync() {
 
 function startObservers() {
   const domObserver = new MutationObserver((mutations) => {
-    const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-promptbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
+    const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
     // 胶囊重绘不能再次触发按钮重扫，否则会每 300ms 自行重绘一次。
     if (mutations.every((mutation) => mutation.target.closest?.(ownUi))) return;
     scheduleSync();
