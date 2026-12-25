@@ -331,65 +331,89 @@
   .gc-bottom-nav button.menu_button { min-width: 0; min-height: 36px; padding: 5px 2px; font-size: .82em; }
   .gc-bottom-nav button.menu_button.active { color: var(--SmartThemeBodyColor); border-color: var(--SmartThemeEmColor); background: color-mix(in srgb, var(--SmartThemeEmColor) 24%, transparent); }
 
-  /* 设置弹窗皮肤：与性能检测 Perf-Check 同款「独立浅/深双皮肤」（--mv-* 色板），
-     不再跟随酒馆 SmartTheme 主题色。做法是在弹窗作用域内局部覆盖 --gc-* 与
-     --SmartTheme* 变量，面板内已有规则及原生 menu_button / text_pole 控件自动换肤；
+  /* ===== 皮肤隔离层（dev.44）：让主题 CSS 进不了设置弹窗 =====
+     与性能检测 Perf-Check 同款「独立浅/深双皮肤」（--mv-* 色板），不再跟随酒馆主题色。
+     1) 整块放进 @layer gc-skin-isolation 且全部用 !important：层叠规则里 layer 中的
+        !important 优先于非 layer 的 !important，所以酒馆主题、自定义 CSS、暗色反转
+        之类的 !important 通配都压不过这里；
+     2) 变量壁：--gc-mv-* / --gc-* / --SmartTheme* 全部 !important 锁死，面板内已有
+        规则与原生 menu_button / text_pole 自动换肤，但吃不到主题注入的变量值；
+     3) 继承壁：根上锁死 color / font-family / background / filter / backdrop-filter /
+        text-shadow，子元素清掉主题常注入的 filter 与 text-shadow（暗色主题反转会
+        把整个弹窗颜色翻掉，这是最常见的污染）；
+     深浅切换仍由 data-gc-theme="light" 决定（同 layer 内特异性更高，胜出）。
      定位、尺寸、弧角、断点、无遮罩无阴影等布局属性一律不动。 */
-  #gc-settings-modal {
-    --gc-mv-bg: #11131a;
-    --gc-mv-panel: #161822;
-    --gc-mv-appbar: #191c28;
-    --gc-mv-card: #1f2230;
-    --gc-mv-soft: #272b3b;
-    --gc-mv-line: rgba(255, 255, 255, .09);
-    --gc-mv-text: #eef0f7;
-    --gc-mv-muted: #a4abc0;
-    --gc-mv-accent: #b7a6d6;
-    --gc-mv-accent-line: rgba(183, 166, 214, .34);
-    --gc-mv-accent-dark: rgba(183, 166, 214, .13);
-    --gc-mv-shadow: 0 2px 8px rgba(0, 0, 0, .22);
-    color-scheme: dark;
-    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  #gc-settings-modal[data-gc-theme="light"] {
-    --gc-mv-bg: #f3efeb;
-    --gc-mv-panel: #f7f4f1;
-    --gc-mv-appbar: #f7f4f1;
-    --gc-mv-card: #ffffff;
-    --gc-mv-soft: #f1ecf0;
-    --gc-mv-line: rgba(136, 108, 128, .14);
-    --gc-mv-text: #3c313b;
-    --gc-mv-muted: #756874;
-    --gc-mv-accent: #986c8e;
-    --gc-mv-accent-line: rgba(152, 108, 142, .28);
-    --gc-mv-accent-dark: #f3e9f1;
-    --gc-mv-shadow: 0 2px 8px rgba(102, 84, 98, .05);
-    color-scheme: light;
-  }
-  #gc-settings-modal {
-    --gc-bg: var(--gc-mv-panel);
-    --gc-panel: var(--gc-mv-panel);
-    --gc-card: var(--gc-mv-card);
-    --gc-soft: var(--gc-mv-soft);
-    --gc-line: var(--gc-mv-line);
-    --gc-text: var(--gc-mv-text);
-    --gc-muted: var(--gc-mv-muted);
-    --gc-accent: var(--gc-mv-accent);
-    --gc-accent-bg: var(--gc-mv-accent-dark);
-    --SmartThemeBodyColor: var(--gc-mv-text);
-    --SmartThemeEmColor: var(--gc-mv-accent);
-    --SmartThemeBorderColor: var(--gc-mv-line);
-    --SmartThemeBlurTintColor: var(--gc-mv-panel);
-    --SmartThemeChatTintColor: var(--gc-mv-panel);
+  @layer gc-skin-isolation {
+    /* 深色（默认）色板 */
+    #gc-settings-modal {
+      --gc-mv-bg: #11131a !important;
+      --gc-mv-panel: #161822 !important;
+      --gc-mv-appbar: #191c28 !important;
+      --gc-mv-card: #1f2230 !important;
+      --gc-mv-soft: #272b3b !important;
+      --gc-mv-line: rgba(255, 255, 255, .09) !important;
+      --gc-mv-text: #eef0f7 !important;
+      --gc-mv-muted: #a4abc0 !important;
+      --gc-mv-accent: #b7a6d6 !important;
+      --gc-mv-accent-line: rgba(183, 166, 214, .34) !important;
+      --gc-mv-accent-dark: rgba(183, 166, 214, .13) !important;
+      --gc-mv-shadow: 0 2px 8px rgba(0, 0, 0, .22) !important;
+      color-scheme: dark !important;
+    }
+    #gc-settings-modal[data-gc-theme="light"] {
+      --gc-mv-bg: #f3efeb !important;
+      --gc-mv-panel: #f7f4f1 !important;
+      --gc-mv-appbar: #f7f4f1 !important;
+      --gc-mv-card: #ffffff !important;
+      --gc-mv-soft: #f1ecf0 !important;
+      --gc-mv-line: rgba(136, 108, 128, .14) !important;
+      --gc-mv-text: #3c313b !important;
+      --gc-mv-muted: #756874 !important;
+      --gc-mv-accent: #986c8e !important;
+      --gc-mv-accent-line: rgba(152, 108, 142, .28) !important;
+      --gc-mv-accent-dark: #f3e9f1 !important;
+      --gc-mv-shadow: 0 2px 8px rgba(102, 84, 98, .05) !important;
+      color-scheme: light !important;
+    }
+    #gc-settings-modal {
+      --gc-bg: var(--gc-mv-panel) !important;
+      --gc-panel: var(--gc-mv-panel) !important;
+      --gc-card: var(--gc-mv-card) !important;
+      --gc-soft: var(--gc-mv-soft) !important;
+      --gc-line: var(--gc-mv-line) !important;
+      --gc-text: var(--gc-mv-text) !important;
+      --gc-muted: var(--gc-mv-muted) !important;
+      --gc-accent: var(--gc-mv-accent) !important;
+      --gc-accent-bg: var(--gc-mv-accent-dark) !important;
+      --SmartThemeBodyColor: var(--gc-mv-text) !important;
+      --SmartThemeEmColor: var(--gc-mv-accent) !important;
+      --SmartThemeBorderColor: var(--gc-mv-line) !important;
+      --SmartThemeBlurTintColor: var(--gc-mv-panel) !important;
+      --SmartThemeChatTintColor: var(--gc-mv-panel) !important;
+      /* 继承壁：不从 body/html 继承主题的颜色、字体与滤镜 */
+      color: var(--gc-mv-text) !important;
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+      background: var(--gc-mv-panel) !important;
+      filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      text-shadow: none !important;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* 主题常对 * 注入 invert / hue-rotate / text-shadow，这里统一清掉；
+       不碰 color / background / border，那些由上面的变量壁与各控件规则决定。 */
+    #gc-settings-modal *, #gc-settings-modal *::before, #gc-settings-modal *::after {
+      filter: none !important;
+      text-shadow: none !important;
+    }
   }
   /* 标题栏对齐性能检测 .mv-appbar：独立底、细分隔线、品牌字重。 */
   #gc-settings-modal .gc-settings-modal-head {
     padding: 12px 14px;
-    background: var(--gc-mv-appbar);
+    background: var(--gc-mv-appbar) !important;
   }
   #gc-settings-modal .gc-settings-modal-head strong {
-    color: var(--gc-mv-text);
+    color: var(--gc-mv-text) !important;
     font-size: 14px;
     font-weight: 650;
     letter-spacing: .02em;
@@ -413,9 +437,9 @@
     width: 32px;
     height: 32px;
     border-radius: 11px;
-    color: var(--gc-mv-muted);
+    color: var(--gc-mv-muted) !important;
   }
-  #gc-settings-modal .gc-icon-button:hover { color: var(--gc-mv-text); background: var(--gc-mv-soft); filter: none; }
+  #gc-settings-modal .gc-icon-button:hover { color: var(--gc-mv-text) !important; background: var(--gc-mv-soft) !important; filter: none; }
   /* 面板与底栏按钮对齐性能检测卡片/标签风格。 */
   #gc-settings-modal #gc-panel button.menu_button,
   #gc-settings-modal .gc-bottom-nav button.menu_button {
@@ -423,7 +447,7 @@
     border-radius: 10px !important;
     background: var(--gc-mv-card) !important;
     color: var(--gc-mv-text) !important;
-    box-shadow: var(--gc-mv-shadow);
+    box-shadow: var(--gc-mv-shadow) !important;
   }
   #gc-settings-modal #gc-panel button.menu_button:hover,
   #gc-settings-modal .gc-bottom-nav button.menu_button:hover { border-color: var(--gc-mv-accent-line) !important; }
@@ -437,13 +461,13 @@
   }
   #gc-settings-modal #gc-panel .gc-tab-grid button.menu_button,
   #gc-settings-modal .gc-tab-grid button.menu_button.active { border-color: var(--gc-mv-line) !important; background: var(--gc-mv-card) !important; }
-  #gc-settings-modal .gc-bottom-nav { background: var(--gc-mv-appbar); }
-  #gc-settings-modal .gc-code { background: var(--gc-mv-soft); }
+  #gc-settings-modal .gc-bottom-nav { background: var(--gc-mv-appbar) !important; }
+  #gc-settings-modal .gc-code { background: var(--gc-mv-soft) !important; }
   #gc-settings-modal .gc-input, #gc-settings-modal .gc-select, #gc-settings-modal .gc-textarea,
   #gc-settings-modal .gc-preview-stage {
-    border-color: var(--gc-mv-line);
-    background: var(--gc-mv-card);
-    color: var(--gc-mv-text);
+    border-color: var(--gc-mv-line) !important;
+    background: var(--gc-mv-card) !important;
+    color: var(--gc-mv-text) !important;
   }
 
   /* 扩展设置页入口：沿用酒馆原生 inline-drawer 标题栏（总开关 + 名称 + 原生箭头），
