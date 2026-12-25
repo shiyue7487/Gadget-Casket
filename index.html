@@ -265,15 +265,19 @@
   .gc-empty { padding: 16px 10px; font-size: .9em; line-height: 1.6; text-align: center; opacity: .65; }
 
   /* 独立设置弹窗：普通 fixed 容器（非 dialog，避免原生 ::backdrop 变暗遮罩），
-     贴右边缘、上下顶满视口（顶天立地）、宽度取大屏手机宽度；无阴影、无圆角。 */
+     贴右边缘、上下顶满视口（顶天立地）、宽度对齐参考面板约占屏宽 84%；无阴影、无圆角。
+     定位与外观用 !important 锁死，避免主题 CSS 把它挤到居中或加阴影。 */
   #gc-settings-modal {
-    position: fixed;
+    position: fixed !important;
     z-index: 9995;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: auto !important;
+    margin: 0 !important;
+    transform: none !important;
     display: flex;
-    width: min(480px, 100vw);
+    width: min(460px, 84vw);
     overflow: hidden;
     flex-direction: column;
     color: var(--SmartThemeBodyColor);
@@ -281,8 +285,8 @@
     text-align: left;
     background: var(--SmartThemeBlurTintColor);
     border-left: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 0 !important;
+    box-shadow: none !important;
   }
   .gc-settings-modal-head {
     display: flex;
