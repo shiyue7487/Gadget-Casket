@@ -2871,11 +2871,11 @@ async function importGadgetSettings(file) {
 function ensureExtensionControls() {
   const host = byId("extensions_settings2") || byId("extensions_settings");
   if (!host || byId("gc-extension-controls")) return;
-  // 扩展设置页只留一行：总开关、版本、更新、打开设置面板。
-  // 设置面板本体已移到独立的 #gc-settings-modal（右对齐、无遮罩）。
-  const section = createElement("div", "inline-drawer");
+  // 扩展设置页：标题行只放总开关与名称；版本、更新、打开设置放到下一行。
+  // 设置面板本体已移到独立的 #gc-settings-modal（贴聊天框右边缘、无遮罩）。
+  const section = createElement("div", "gc-ext-controls");
   section.id = "gc-extension-controls";
-  const head = createElement("div", "inline-drawer-toggle inline-drawer-header");
+  const head = createElement("div", "gc-ext-head");
   const main = createElement("div", "gc-head-main");
   const master = document.createElement("input");
   master.type = "checkbox";
@@ -2910,10 +2910,12 @@ function ensureExtensionControls() {
     event.stopPropagation();
     openSettingsModal();
   });
-  actions.append(version, update, open);
-  main.append(master, createElement("b", "", "万物匣子 · 测试版"), actions);
+  actions.append(update, open);
+  const footer = createElement("div", "gc-ext-footer");
+  footer.append(version, actions);
+  main.append(master, createElement("b", "", "万物匣子 · 测试版"));
   head.append(main);
-  section.append(head);
+  section.append(head, footer);
   host.append(section);
 }
 
