@@ -3039,6 +3039,9 @@ function bindEvents() {
   document.addEventListener("click", (event) => {
     const popover = byId("gc-popover");
     if (popover.hidden) return;
+    // 脚本派发的合成点击（如 send_but.click()、simulatePointerClick()、原生 QR 触发发送）
+    // 会绕过弹层内部的 stopPropagation 直接冒泡到 document，不能当成「点弹层外部」。
+    if (!event.isTrusted) return;
     // 用事件派发时的 composedPath 判断，执行期间按钮被重绘脱离 DOM 也不会误判成外部点击。
     const path = typeof event.composedPath === "function" ? event.composedPath() : [];
     if (path.includes(popover) || path.includes(popAnchor) || popover.contains(event.target) || popAnchor?.contains(event.target)) return;
