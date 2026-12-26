@@ -3056,6 +3056,17 @@ function bindEvents() {
     saveSettings();
   });
 
+  // 在聚焦折叠模式下，点击 #qr--bar 内的按钮（如「心声/对话」）不要让输入框失焦，
+  // 否则 #send_form:focus-within 瞬间失效导致 #qr--bar 塌成 pointer-events:none、吞掉 click。
+  document.addEventListener("pointerdown", (event) => {
+    if (!document.body.classList.contains("gc-qr-focus-only")) return;
+    if (event.target.closest?.("#qr--bar .qr--button")) event.preventDefault();
+  }, true);
+  document.addEventListener("mousedown", (event) => {
+    if (!document.body.classList.contains("gc-qr-focus-only")) return;
+    if (event.target.closest?.("#qr--bar .qr--button")) event.preventDefault();
+  }, true);
+
   document.addEventListener("click", (event) => {
     const popover = byId("gc-popover");
     if (popover.hidden) return;

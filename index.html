@@ -206,7 +206,9 @@
     pointer-events: none !important;
     transition: max-height .2s ease, opacity .15s ease;
   }
-  body.gc-qr-focus-only #send_form:focus-within #qr--bar {
+  body.gc-qr-focus-only #send_form:focus-within #qr--bar,
+  body.gc-qr-focus-only #qr--bar:hover,
+  body.gc-qr-focus-only #qr--bar:active {
     max-height: 40vh !important;
     margin-bottom: 3px !important;
     overflow-x: auto !important;
