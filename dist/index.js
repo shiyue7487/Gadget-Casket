@@ -115,6 +115,8 @@ let lastWandSignature = "";
 let popAnchor = null;
 let syncFrame = 0;
 let imageFrame = 0;
+let imageObserver = null;
+let imageObserverActive = false;
 let automationRunning = false;
 let lastFloorToken = "";
 let generationSequence = 0;
@@ -1777,9 +1779,27 @@ function shouldCompensate(img) {
   return false;
 }
 
+function needsImageScan() {
+  return isEnabled() && Boolean(settings.appearance.hdAvatar || settings.appearance.preserveColor);
+}
+
+function syncImageObserver() {
+  if (!imageObserver) return;
+  const active = needsImageScan();
+  if (active && !imageObserverActive) {
+    imageObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    imageObserverActive = true;
+  } else if (!active && imageObserverActive) {
+    imageObserver.disconnect();
+    imageObserverActive = false;
+  }
+}
+
 function scanAvatarImages() {
   imageFrame = 0;
   const enabled = isEnabled();
+  const hasActiveFeature = enabled && (settings.appearance.hdAvatar || settings.appearance.preserveColor);
+  if (!hasActiveFeature && !document.querySelector("img[data-gc-thumbnail], .gc-color-compensation")) return;
   const images = new Set(document.querySelectorAll([
     'img[src*="/thumbnail?"]',
     "img[data-gc-thumbnail]",
@@ -1818,7 +1838,7 @@ function scanAvatarImages() {
 }
 
 function scheduleImageScan() {
-  if (!isEnabled() || imageFrame) return;
+  if (!needsImageScan() || imageFrame) return;
   imageFrame = requestAnimationFrame(scanAvatarImages);
 }
 
@@ -1829,7 +1849,9 @@ function applyAppearance(retry = false) {
   if (!isEnabled() || !settings.appearance.preserveColor) {
     document.querySelectorAll(".gc-color-compensation").forEach((img) => img.classList.remove("gc-color-compensation"));
   }
-  scheduleImageScan();
+  syncImageObserver();
+  if (needsImageScan()) scheduleImageScan();
+  else if (document.querySelector("img[data-gc-thumbnail]")) scanAvatarImages();
 }
 
 // ---------- 管理面板 ----------
@@ -3107,17 +3129,29 @@ function scheduleSync() {
 }
 
 function startObservers() {
+  const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
+  const syncAreas = "#send_form, #options, #extensionsMenu, #extensions_settings2";
   const domObserver = new MutationObserver((mutations) => {
-    const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
-    // 胶囊重绘不能再次触发按钮重扫，否则会每 300ms 自行重绘一次。
-    if (mutations.every((mutation) => mutation.target.closest?.(ownUi))) return;
-    scheduleSync();
-    markFabDirty();
+    let needSync = false;
+    let needFabScan = false;
+    for (const mutation of mutations) {
+      const target = mutation.target;
+      // 忽略自身 UI 与聊天消息流（#chat）变动，避免 AI 吐字时反复空跑。
+      if (target === document.body) {
+        needSync = true;
+        needFabScan = true;
+        continue;
+      }
+      if (target.closest?.(ownUi) || target.closest?.("#chat")) continue;
+      if (target.closest?.(syncAreas)) needSync = true;
+    }
+    if (needSync) scheduleSync();
+    if (needFabScan) markFabDirty();
   });
   domObserver.observe(document.body, { childList: true, subtree: true });
 
-  const imageObserver = new MutationObserver(scheduleImageScan);
-  imageObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+  imageObserver = new MutationObserver(scheduleImageScan);
+  syncImageObserver();
 
   let themeSyncTimer = 0;
   const themeObserver = new MutationObserver(() => {
