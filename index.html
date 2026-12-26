@@ -283,11 +283,8 @@
     max-width: min(400px, 100vw);
     overflow: hidden;
     flex-direction: column;
-    color: var(--SmartThemeBodyColor);
-    font: inherit;
     text-align: left;
-    background: var(--SmartThemeBlurTintColor);
-    border: 1px solid var(--SmartThemeBorderColor);
+    border: 1px solid var(--gc-mv-line);
     border-radius: 14px !important;
     box-shadow: none !important;
   }
@@ -308,109 +305,79 @@
     justify-content: space-between;
     gap: 8px;
     padding: 10px 14px;
-    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    border-bottom: 1px solid var(--gc-mv-line);
   }
   .gc-settings-modal-head strong { font-size: 1em; }
   .gc-head-actions { display: flex; align-items: center; gap: 4px; }
   #gc-settings-modal .gc-head-tab.menu_button { min-height: 28px; padding: 4px 10px; font-size: .85em; }
-  #gc-settings-modal .gc-head-tab.menu_button.active { color: var(--SmartThemeEmColor); border-color: var(--SmartThemeEmColor); }
   .gc-settings-modal-head .gc-icon-button { margin: -4px -4px -4px 0; }
 
-  /* 设置面板参考 Quick Reply：原生控件、粗体标题与分隔线，跟随酒馆皮肤。 */
+  /* 设置面板：内部滚动，底栏固定在弹窗底部不随内容滚动。 */
   #gc-panel { display: block; flex: 1 1 auto; width: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px; font-size: 13px; overscroll-behavior: contain; scrollbar-width: thin; }
-  /* 底栏导航：固定在弹窗底部，不随内容滚动。 */
   .gc-bottom-nav {
     display: grid;
     flex: none;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
     padding: 6px 8px;
-    border-top: 1px solid var(--SmartThemeBorderColor);
-    background: var(--SmartThemeBlurTintColor);
+    border-top: 1px solid var(--gc-mv-line);
   }
   .gc-bottom-nav button.menu_button { min-width: 0; min-height: 36px; padding: 5px 2px; font-size: .82em; }
-  .gc-bottom-nav button.menu_button.active { color: var(--SmartThemeBodyColor); border-color: var(--SmartThemeEmColor); background: color-mix(in srgb, var(--SmartThemeEmColor) 24%, transparent); }
 
-  /* ===== 皮肤隔离层（dev.44）：让主题 CSS 进不了设置弹窗 =====
-     与性能检测 Perf-Check 同款「独立浅/深双皮肤」（--mv-* 色板），不再跟随酒馆主题色。
-     1) 整块放进 @layer gc-skin-isolation 且全部用 !important：层叠规则里 layer 中的
-        !important 优先于非 layer 的 !important，所以酒馆主题、自定义 CSS、暗色反转
-        之类的 !important 通配都压不过这里；
-     2) 变量壁：--gc-mv-* / --gc-* / --SmartTheme* 全部 !important 锁死，面板内已有
-        规则与原生 menu_button / text_pole 自动换肤，但吃不到主题注入的变量值；
-     3) 继承壁：根上锁死 color / font-family / background / filter / backdrop-filter /
-        text-shadow，子元素清掉主题常注入的 filter 与 text-shadow（暗色主题反转会
-        把整个弹窗颜色翻掉，这是最常见的污染）；
-     深浅切换仍由 data-gc-theme="light" 决定（同 layer 内特异性更高，胜出）。
-     定位、尺寸、弧角、断点、无遮罩无阴影等布局属性一律不动。 */
-  @layer gc-skin-isolation {
-    /* 深色（默认）色板 */
-    #gc-settings-modal {
-      --gc-mv-bg: #11131a !important;
-      --gc-mv-panel: #161822 !important;
-      --gc-mv-appbar: #191c28 !important;
-      --gc-mv-card: #1f2230 !important;
-      --gc-mv-soft: #272b3b !important;
-      --gc-mv-line: rgba(255, 255, 255, .09) !important;
-      --gc-mv-text: #eef0f7 !important;
-      --gc-mv-muted: #a4abc0 !important;
-      --gc-mv-accent: #b7a6d6 !important;
-      --gc-mv-accent-line: rgba(183, 166, 214, .34) !important;
-      --gc-mv-accent-dark: rgba(183, 166, 214, .13) !important;
-      --gc-mv-shadow: 0 2px 8px rgba(0, 0, 0, .22) !important;
-      color-scheme: dark !important;
-    }
-    #gc-settings-modal[data-gc-theme="light"] {
-      --gc-mv-bg: #f3efeb !important;
-      --gc-mv-panel: #f7f4f1 !important;
-      --gc-mv-appbar: #f7f4f1 !important;
-      --gc-mv-card: #ffffff !important;
-      --gc-mv-soft: #f1ecf0 !important;
-      --gc-mv-line: rgba(136, 108, 128, .14) !important;
-      --gc-mv-text: #3c313b !important;
-      --gc-mv-muted: #756874 !important;
-      --gc-mv-accent: #986c8e !important;
-      --gc-mv-accent-line: rgba(152, 108, 142, .28) !important;
-      --gc-mv-accent-dark: #f3e9f1 !important;
-      --gc-mv-shadow: 0 2px 8px rgba(102, 84, 98, .05) !important;
-      color-scheme: light !important;
-    }
-    #gc-settings-modal {
-      --gc-bg: var(--gc-mv-panel) !important;
-      --gc-panel: var(--gc-mv-panel) !important;
-      --gc-card: var(--gc-mv-card) !important;
-      --gc-soft: var(--gc-mv-soft) !important;
-      --gc-line: var(--gc-mv-line) !important;
-      --gc-text: var(--gc-mv-text) !important;
-      --gc-muted: var(--gc-mv-muted) !important;
-      --gc-accent: var(--gc-mv-accent) !important;
-      --gc-accent-bg: var(--gc-mv-accent-dark) !important;
-      --SmartThemeBodyColor: var(--gc-mv-text) !important;
-      --SmartThemeEmColor: var(--gc-mv-accent) !important;
-      --SmartThemeBorderColor: var(--gc-mv-line) !important;
-      --SmartThemeBlurTintColor: var(--gc-mv-panel) !important;
-      --SmartThemeChatTintColor: var(--gc-mv-panel) !important;
-      /* 继承壁：不从 body/html 继承主题的颜色、字体与滤镜 */
-      color: var(--gc-mv-text) !important;
-      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
-      background: var(--gc-mv-panel) !important;
-      filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      backdrop-filter: none !important;
-      text-shadow: none !important;
-      -webkit-font-smoothing: antialiased;
-    }
-    /* 主题常对 * 注入 invert / hue-rotate / text-shadow，这里统一清掉；
-       不碰 color / background / border，那些由上面的变量壁与各控件规则决定。 */
-    #gc-settings-modal *, #gc-settings-modal *::before, #gc-settings-modal *::after {
-      filter: none !important;
-      text-shadow: none !important;
-    }
+  /* ===== 设置弹窗皮肤：与性能检测 Perf-Check 同款独立浅/深双皮肤 =====
+     色板只挂在 #gc-settings-modal 自己根上，弹窗内所有颜色只引用 --gc-mv-*，
+     绝不读 --SmartTheme* / --gc-*；具体元素用 #gc-settings-modal 前缀 + 属性
+     !important 逐条锁死（性能检测同款写法），主题 CSS 改不到。不用 @layer、
+     不压主题变量、不改布局；深浅由 data-gc-theme 决定。 */
+  #gc-settings-modal,
+  #gc-settings-modal[data-gc-theme="dark"] {
+    --gc-mv-bg: #11131a;
+    --gc-mv-panel: #161822;
+    --gc-mv-appbar: #191c28;
+    --gc-mv-card: #1f2230;
+    --gc-mv-soft: #272b3b;
+    --gc-mv-line: rgba(255, 255, 255, .09);
+    --gc-mv-text: #eef0f7;
+    --gc-mv-muted: #a4abc0;
+    --gc-mv-accent: #b7a6d6;
+    --gc-mv-danger: #d97a87;
+    --gc-mv-accent-line: rgba(183, 166, 214, .34);
+    --gc-mv-accent-dark: rgba(183, 166, 214, .13);
+    --gc-mv-shadow: 0 2px 8px rgba(0, 0, 0, .22);
+    color-scheme: dark;
   }
-  /* 标题栏对齐性能检测 .mv-appbar：独立底、细分隔线、品牌字重。 */
+  #gc-settings-modal[data-gc-theme="light"] {
+    --gc-mv-bg: #f3efeb;
+    --gc-mv-panel: #f7f4f1;
+    --gc-mv-appbar: #f7f4f1;
+    --gc-mv-card: #ffffff;
+    --gc-mv-soft: #f1ecf0;
+    --gc-mv-line: rgba(136, 108, 128, .14);
+    --gc-mv-text: #3c313b;
+    --gc-mv-muted: #756874;
+    --gc-mv-accent: #986c8e;
+    --gc-mv-danger: #c76e7f;
+    --gc-mv-accent-line: rgba(152, 108, 142, .28);
+    --gc-mv-accent-dark: #f3e9f1;
+    --gc-mv-shadow: 0 2px 8px rgba(102, 84, 98, .05);
+    color-scheme: light;
+  }
+  /* 容器与文本：显式指定字体与颜色，不继承主题的配色与滤镜。 */
+  #gc-settings-modal {
+    color: var(--gc-mv-text) !important;
+    background: var(--gc-mv-panel) !important;
+    border-color: var(--gc-mv-line) !important;
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+    -webkit-font-smoothing: antialiased;
+  }
+  #gc-settings-modal #gc-panel {
+    color: var(--gc-mv-text) !important;
+    background: var(--gc-mv-panel) !important;
+  }
   #gc-settings-modal .gc-settings-modal-head {
     padding: 12px 14px;
     background: var(--gc-mv-appbar) !important;
+    border-bottom-color: var(--gc-mv-line) !important;
   }
   #gc-settings-modal .gc-settings-modal-head strong {
     color: var(--gc-mv-text) !important;
@@ -418,15 +385,42 @@
     font-weight: 650;
     letter-spacing: .02em;
   }
+  #gc-settings-modal .gc-bottom-nav {
+    background: var(--gc-mv-appbar) !important;
+    border-top-color: var(--gc-mv-line) !important;
+  }
+  /* 原生控件兜底：menu_button / text_pole / input / select / textarea 逐项锁色。 */
+  #gc-settings-modal button.menu_button {
+    border: 1px solid var(--gc-mv-line) !important;
+    border-radius: 10px !important;
+    background: var(--gc-mv-card) !important;
+    color: var(--gc-mv-text) !important;
+    box-shadow: var(--gc-mv-shadow) !important;
+  }
+  #gc-settings-modal button.menu_button:hover { border-color: var(--gc-mv-accent-line) !important; }
+  #gc-settings-modal button.menu_button.active,
+  #gc-settings-modal .gc-scope button.active {
+    border-color: var(--gc-mv-accent-line) !important;
+    background: var(--gc-mv-soft) !important;
+    color: var(--gc-mv-text) !important;
+  }
+  #gc-settings-modal input, #gc-settings-modal select, #gc-settings-modal textarea,
+  #gc-settings-modal .text_pole {
+    border-color: var(--gc-mv-line) !important;
+    background: var(--gc-mv-card) !important;
+    color: var(--gc-mv-text) !important;
+  }
+  #gc-settings-modal input[type="checkbox"] { accent-color: var(--gc-mv-accent) !important; }
   /* 「皮肤 / 设置」对齐 .pc-theme-pill 药丸；✕ 对齐 .mv-icon-button。 */
   #gc-settings-modal .gc-head-tab.menu_button {
     min-height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--gc-mv-line) !important;
+    border-color: var(--gc-mv-line) !important;
     border-radius: 999px !important;
     background: var(--gc-mv-soft) !important;
     color: var(--gc-mv-muted) !important;
     font-size: 11px;
+    box-shadow: none !important;
   }
   #gc-settings-modal .gc-head-tab.menu_button.active {
     border-color: var(--gc-mv-accent-line) !important;
@@ -438,36 +432,33 @@
     height: 32px;
     border-radius: 11px;
     color: var(--gc-mv-muted) !important;
+    background: transparent !important;
+    box-shadow: none !important;
   }
-  #gc-settings-modal .gc-icon-button:hover { color: var(--gc-mv-text) !important; background: var(--gc-mv-soft) !important; filter: none; }
-  /* 面板与底栏按钮对齐性能检测卡片/标签风格。 */
-  #gc-settings-modal #gc-panel button.menu_button,
-  #gc-settings-modal .gc-bottom-nav button.menu_button {
-    border: 1px solid var(--gc-mv-line) !important;
-    border-radius: 10px !important;
-    background: var(--gc-mv-card) !important;
-    color: var(--gc-mv-text) !important;
-    box-shadow: var(--gc-mv-shadow) !important;
-  }
-  #gc-settings-modal #gc-panel button.menu_button:hover,
-  #gc-settings-modal .gc-bottom-nav button.menu_button:hover { border-color: var(--gc-mv-accent-line) !important; }
-  #gc-settings-modal #gc-panel button.menu_button.active,
-  #gc-settings-modal #gc-panel .gc-tab-grid button.menu_button.active,
-  #gc-settings-modal .gc-scope button.active,
-  #gc-settings-modal .gc-bottom-nav button.menu_button.active {
-    border-color: var(--gc-mv-accent-line) !important;
-    background: var(--gc-mv-soft) !important;
-    color: var(--gc-mv-text) !important;
-  }
-  #gc-settings-modal #gc-panel .gc-tab-grid button.menu_button,
-  #gc-settings-modal .gc-tab-grid button.menu_button.active { border-color: var(--gc-mv-line) !important; background: var(--gc-mv-card) !important; }
-  #gc-settings-modal .gc-bottom-nav { background: var(--gc-mv-appbar) !important; }
-  #gc-settings-modal .gc-code { background: var(--gc-mv-soft) !important; }
-  #gc-settings-modal .gc-input, #gc-settings-modal .gc-select, #gc-settings-modal .gc-textarea,
-  #gc-settings-modal .gc-preview-stage {
+  #gc-settings-modal .gc-icon-button:hover { color: var(--gc-mv-text) !important; background: var(--gc-mv-soft) !important; }
+  /* 分组标签页拉平为卡片底，避免被通用 active 规则盖成高亮。 */
+  #gc-settings-modal .gc-tab-grid button.menu_button,
+  #gc-settings-modal .gc-tab-grid button.menu_button.active {
     border-color: var(--gc-mv-line) !important;
     background: var(--gc-mv-card) !important;
-    color: var(--gc-mv-text) !important;
+    box-shadow: none !important;
+  }
+  #gc-settings-modal .gc-code {
+    color: var(--gc-mv-accent) !important;
+    background: var(--gc-mv-soft) !important;
+  }
+  #gc-settings-modal .gc-preview-stage,
+  #gc-settings-modal .gc-action-table,
+  #gc-settings-modal .gc-qr-tree,
+  #gc-settings-modal .gc-log-entry {
+    border-color: var(--gc-mv-line) !important;
+  }
+  /* 暗色主题常对 * 注入 invert / hue-rotate，定点清掉滤镜与文字阴影，
+     不碰颜色与背景（那些已由上面的独立色板与具体规则决定）。 */
+  #gc-settings-modal, #gc-settings-modal *,
+  #gc-settings-modal *::before, #gc-settings-modal *::after {
+    filter: none !important;
+    text-shadow: none !important;
   }
 
   /* 扩展设置页入口：沿用酒馆原生 inline-drawer 标题栏（总开关 + 名称 + 原生箭头），
@@ -479,7 +470,7 @@
     height: 16px;
     flex: none;
     margin: 0;
-    accent-color: var(--SmartThemeEmColor, #d3b78a);
+    accent-color: var(--gc-mv-accent, #d3b78a);
     cursor: pointer;
   }
   #gc-extension-controls .gc-ext-footer {
@@ -495,23 +486,23 @@
   .gc-section-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; white-space: nowrap; cursor: pointer; }
   .gc-section-toggle input { margin: 0; }
   .gc-section-toggle input:disabled + span { opacity: .45; }
-  #gc-panel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--SmartThemeBorderColor); }
+  #gc-panel hr { margin: 14px 0; border: 0; border-top: 1px solid var(--gc-mv-line); }
   .gc-intro { margin: 0 0 12px; font-size: .85em; line-height: 1.65; opacity: .7; }
   .gc-version-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; font-size: .8em; opacity: .75; }
   .gc-version-actions { display: flex; align-items: center; gap: 6px; }
   #gc-panel .gc-update-button { min-height: 28px; padding: 3px 10px; font-size: .9em; }
-  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
+  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid var(--gc-mv-line); border-radius: 10px; }
   #gc-panel .gc-tab-grid button.menu_button { width: 100%; min-width: 0; border-color: transparent; background: transparent; }
   .gc-tab-button { display: flex; min-height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; font-size: .85em; }
-  #gc-panel .gc-tab-grid button.menu_button.active { border-color: transparent; color: var(--SmartThemeBodyColor); background: color-mix(in srgb, var(--SmartThemeEmColor) 24%, transparent); }
+  #gc-panel .gc-tab-grid button.menu_button.active { border-color: transparent; color: var(--gc-mv-text); background: color-mix(in srgb, var(--gc-mv-accent) 24%, transparent); }
   .gc-tab-button i { flex: none; }
   .gc-settings-section[hidden] { display: none !important; }
   .gc-settings-section { margin: 0; }
-  .gc-action-table { overflow: hidden; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
+  .gc-action-table { overflow: hidden; border: 1px solid var(--gc-mv-line); border-radius: 10px; }
   .gc-table-head, .gc-table-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 62px); align-items: center; gap: 4px; padding: 7px 9px; }
-  .gc-table-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
+  .gc-table-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--gc-mv-text) 4%, transparent); }
   .gc-table-head span:not(:first-child) { text-align: center; }
-  .gc-table-row + .gc-table-row { border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 55%, transparent); }
+  .gc-table-row + .gc-table-row { border-top: 1px solid color-mix(in srgb, var(--gc-mv-line) 55%, transparent); }
   .gc-table-row.gc-wand-row, .gc-wand-table .gc-table-head,
   .gc-table-row.gc-fab-row, .gc-fab-table .gc-table-head { grid-template-columns: minmax(0, 1fr) repeat(2, 72px); }
   /* QR 三态表格：显示 / 收纳 / 隐藏。 */
@@ -519,23 +510,23 @@
   .gc-table-title { margin: 12px 0 6px; font-size: .85em; font-weight: 700; }
   .gc-table-title:first-of-type { margin-top: 0; }
   .gc-table-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gc-table-group { padding: 7px 9px 4px; border-top: 1px solid var(--SmartThemeBorderColor); font-size: .78em; font-weight: 700; opacity: .7; }
+  .gc-table-group { padding: 7px 9px 4px; border-top: 1px solid var(--gc-mv-line); font-size: .78em; font-weight: 700; opacity: .7; }
   .gc-table-check { display: grid; min-height: 24px; margin: 0; place-items: center; cursor: pointer; }
   .gc-table-check input { margin: 0; }
   .gc-table-check:has(input:disabled) { cursor: default; }
   .gc-table-editing .gc-table-check { touch-action: none; user-select: none; }
   .gc-section-actions [hidden] { display: none !important; }
-  .gc-qr-tree { overflow: hidden; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; }
+  .gc-qr-tree { overflow: hidden; border: 1px solid var(--gc-mv-line); border-radius: 10px; }
   .gc-qr-tree-head, .gc-qr-group > summary { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 52px; align-items: center; gap: 5px; padding: 8px 10px; }
-  .gc-qr-tree-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
-  .gc-qr-group + .gc-qr-group { border-top: 1px solid var(--SmartThemeBorderColor); }
+  .gc-qr-tree-head { font-size: .75em; opacity: .65; background: color-mix(in srgb, var(--gc-mv-text) 4%, transparent); }
+  .gc-qr-group + .gc-qr-group { border-top: 1px solid var(--gc-mv-line); }
   .gc-qr-group > summary { cursor: pointer; list-style: none; }
   .gc-qr-group > summary::-webkit-details-marker { display: none; }
   .gc-sort-handle { cursor: grab; text-align: center; opacity: .65; }
-  .gc-qr-group-body { padding: 10px; border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 60%, transparent); }
+  .gc-qr-group-body { padding: 10px; border-top: 1px solid color-mix(in srgb, var(--gc-mv-line) 60%, transparent); }
   .gc-character-row { display: flex; align-items: center; gap: 7px; }
   .gc-character-row select { min-width: 0; flex: 1; }
-  .gc-qr-native-set { padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 45%, transparent); }
+  .gc-qr-native-set { padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--gc-mv-line) 45%, transparent); }
   .gc-qr-native-head { display: flex; align-items: center; gap: 7px; }
   .gc-qr-native-head strong { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gc-qr-native-items { margin: 5px 0 0; font-size: .78em; line-height: 1.6; opacity: .65; }
@@ -552,12 +543,12 @@
   .gc-log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .gc-log-toolbar > span { min-width: 180px; flex: 1; font-size: .78em; opacity: .7; }
   .gc-log-list { display: grid; max-height: 280px; overflow-y: auto; gap: 5px; margin-top: 8px; }
-  .gc-log-entry { padding: 7px 9px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; font-size: .76em; line-height: 1.5; }
+  .gc-log-entry { padding: 7px 9px; border: 1px solid var(--gc-mv-line); border-radius: 8px; font-size: .76em; line-height: 1.5; }
   .gc-log-entry strong { display: block; }
   .gc-log-entry span, .gc-log-entry small { display: block; opacity: .7; overflow-wrap: anywhere; }
-  .gc-log-entry.is-error { border-color: var(--gc-danger); }
+  .gc-log-entry.is-error { border-color: var(--gc-mv-danger); }
   .gc-editor-item[draggable="true"] { position: relative; }
-  .gc-editor-item.gc-drag-over { outline: 1px dashed var(--SmartThemeEmColor); }
+  .gc-editor-item.gc-drag-over { outline: 1px dashed var(--gc-mv-accent); }
   .gc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
   .gc-section-head h2 { margin: 0; font-size: 1em; font-weight: 700; }
   .gc-subsection { margin-top: 12px; }
@@ -569,21 +560,21 @@
   .gc-button:disabled { opacity: .45; cursor: not-allowed; }
   .gc-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
   .gc-check { display: flex; align-items: flex-start; gap: 7px; padding: 4px 0; font-size: .85em; line-height: 1.5; cursor: pointer; }
-  .gc-check input { flex: none; margin: 2px 0 0; accent-color: var(--gc-accent); }
+  .gc-check input { flex: none; margin: 2px 0 0; accent-color: var(--gc-mv-accent); }
   .gc-check small { display: block; margin-top: 2px; font-size: .85em; opacity: .65; }
   .gc-scope { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 8px; }
   .gc-scope button { margin: 0; font-size: .8em; }
-  .gc-scope button.active { border-color: var(--SmartThemeEmColor); color: var(--SmartThemeEmColor); }
+  .gc-scope button.active { border-color: var(--gc-mv-accent); color: var(--gc-mv-accent); }
   .gc-entry-label { display: block; margin: 0 0 6px; font-size: .85em; }
-  .gc-tool-card + .gc-tool-card { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--SmartThemeBorderColor); }
+  .gc-tool-card + .gc-tool-card { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--gc-mv-line); }
   .gc-tool-card .gc-scope { margin-bottom: 0; }
   .gc-editor-list { display: grid; gap: 3px; }
   .gc-editor-item { padding: 8px 0; }
-  .gc-editor-item + .gc-editor-item { border-top: 1px dashed var(--SmartThemeBorderColor); }
+  .gc-editor-item + .gc-editor-item { border-top: 1px dashed var(--gc-mv-line); }
   .gc-editor-top { display: flex; align-items: center; gap: 8px; }
   .gc-editor-top .gc-input { flex: 1; }
   .gc-enabled { display: inline-flex; align-items: center; gap: 5px; font-size: .78em; white-space: nowrap; opacity: .8; }
-  .gc-enabled input { margin: 0; accent-color: var(--gc-accent); }
+  .gc-enabled input { margin: 0; accent-color: var(--gc-mv-accent); }
   .gc-editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; margin-top: 8px; }
   .gc-editor-fields.automation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gc-item-controls, .gc-order-actions { display: inline-flex; align-items: center; gap: 5px; }
@@ -597,8 +588,8 @@
   .gc-item-kind { font-size: .75em; opacity: .6; }
   .gc-inline-form { display: flex; flex-wrap: wrap; gap: 7px; }
   .gc-inline-form .gc-input { width: 160px; }
-  .gc-code { padding: 1px 4px; border-radius: 4px; color: var(--SmartThemeEmColor); background: var(--SmartThemeBlurTintColor); font-family: ui-monospace, Consolas, monospace; }
-  #gc-status { min-height: 28px; margin: 12px 0 0; padding-top: 9px; border-top: 1px solid var(--SmartThemeBorderColor); font-size: .78em; line-height: 1.6; opacity: .7; }
+  .gc-code { padding: 1px 4px; border-radius: 4px; color: var(--gc-mv-accent); background: var(--gc-mv-panel); font-family: ui-monospace, Consolas, monospace; }
+  #gc-status { min-height: 28px; margin: 12px 0 0; padding-top: 9px; border-top: 1px solid var(--gc-mv-line); font-size: .78em; line-height: 1.6; opacity: .7; }
 
   /* 第三格皮肤预览与实际悬浮球共用变量，拖动设置立即生效。 */
   .gc-skin-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin-top: 10px; }
@@ -615,7 +606,7 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 12px;
-    border: 1px solid var(--SmartThemeBorderColor);
+    border: 1px solid var(--gc-mv-line);
     border-radius: 10px;
     background:
       linear-gradient(135deg, rgb(120 160 200 / 25%), rgb(220 170 150 / 18%)),
@@ -623,7 +614,7 @@
   }
   .gc-preview-label { display: block; margin-top: 5px; font-size: .75em; text-align: center; opacity: .65; }
   #gc-panel .gc-preview-ball { cursor: default; }
-  .gc-advanced { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor); }
+  .gc-advanced { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--gc-mv-line); }
   .gc-advanced > summary { padding: 4px 0 10px; font-weight: 700; cursor: pointer; }
   .gc-advanced[open] > summary { margin-bottom: 5px; }
 
