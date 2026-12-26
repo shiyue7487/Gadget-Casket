@@ -377,7 +377,7 @@
   #gc-settings-modal .gc-settings-modal-head {
     padding: 12px 14px;
     background: var(--gc-mv-appbar) !important;
-    border-bottom-color: var(--gc-mv-line) !important;
+    border-bottom: 1px solid var(--gc-mv-line) !important;
   }
   #gc-settings-modal .gc-settings-modal-head strong {
     color: var(--gc-mv-text) !important;
@@ -386,53 +386,151 @@
     letter-spacing: .02em;
   }
   #gc-settings-modal .gc-bottom-nav {
+    gap: 2px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background: var(--gc-mv-appbar) !important;
-    border-top-color: var(--gc-mv-line) !important;
+    border-top: 1px solid var(--gc-mv-line) !important;
+  }
+  #gc-settings-modal .gc-bottom-nav button.menu_button {
+    display: flex !important;
+    min-width: 0;
+    min-height: 44px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 2px !important;
+    border: 1px solid transparent !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    color: var(--gc-mv-muted) !important;
+    font-size: 11px !important;
+    font-weight: 500;
+    box-shadow: none !important;
+  }
+  #gc-settings-modal .gc-bottom-nav button.menu_button i { font-size: 14px; }
+  #gc-settings-modal .gc-bottom-nav button.menu_button:hover {
+    color: var(--gc-mv-text) !important;
+    background: var(--gc-mv-soft) !important;
+  }
+  #gc-settings-modal .gc-bottom-nav button.menu_button.active {
+    border-color: var(--gc-mv-accent-line) !important;
+    background: var(--gc-mv-accent-dark) !important;
+    color: var(--gc-mv-accent) !important;
+    font-weight: 600;
   }
   /* 原生控件兜底：menu_button / text_pole / input / select / textarea 逐项锁色。 */
-  #gc-settings-modal button.menu_button {
+  #gc-settings-modal #gc-panel button.menu_button {
+    min-height: 30px;
+    padding: 4px 10px;
     border: 1px solid var(--gc-mv-line) !important;
-    border-radius: 10px !important;
+    border-radius: 8px !important;
     background: var(--gc-mv-card) !important;
     color: var(--gc-mv-text) !important;
-    box-shadow: var(--gc-mv-shadow) !important;
+    font-size: 12px;
+    box-shadow: none !important;
   }
-  #gc-settings-modal button.menu_button:hover { border-color: var(--gc-mv-accent-line) !important; }
-  #gc-settings-modal button.menu_button.active,
-  #gc-settings-modal .gc-scope button.active {
+  #gc-settings-modal #gc-panel button.menu_button:hover {
     border-color: var(--gc-mv-accent-line) !important;
     background: var(--gc-mv-soft) !important;
-    color: var(--gc-mv-text) !important;
+  }
+  #gc-settings-modal #gc-panel button.menu_button.active,
+  #gc-settings-modal .gc-scope button.active {
+    border-color: var(--gc-mv-accent-line) !important;
+    background: var(--gc-mv-accent-dark) !important;
+    color: var(--gc-mv-accent) !important;
   }
   #gc-settings-modal input, #gc-settings-modal select, #gc-settings-modal textarea,
   #gc-settings-modal .text_pole {
-    border-color: var(--gc-mv-line) !important;
-    background: var(--gc-mv-card) !important;
+    border: 1px solid var(--gc-mv-line) !important;
+    border-radius: 8px !important;
+    background: var(--gc-mv-soft) !important;
     color: var(--gc-mv-text) !important;
+    padding: 5px 8px;
   }
-  #gc-settings-modal input[type="checkbox"] { accent-color: var(--gc-mv-accent) !important; }
+  #gc-settings-modal input[type="checkbox"] {
+    padding: 0;
+    accent-color: var(--gc-mv-accent) !important;
+  }
+  #gc-settings-modal input[type="range"] {
+    padding: 0;
+    border: 0 !important;
+    background: transparent !important;
+    accent-color: var(--gc-mv-accent) !important;
+  }
+  /* 卡片容器统一质感，和 Perf-Check 保持一致。 */
+  #gc-settings-modal .gc-version-row {
+    padding: 10px 12px;
+    margin: 0 0 10px;
+    border: 1px solid var(--gc-mv-line);
+    border-radius: 12px;
+    background: var(--gc-mv-card) !important;
+    color: var(--gc-mv-muted) !important;
+    opacity: 1;
+  }
+  #gc-settings-modal .gc-settings-grid {
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 12px;
+    border: 1px solid var(--gc-mv-line);
+    border-radius: 12px;
+    background: var(--gc-mv-card) !important;
+  }
+  #gc-settings-modal .gc-settings-grid .gc-check {
+    padding: 9px 0;
+  }
+  #gc-settings-modal .gc-settings-grid .gc-check + .gc-check {
+    border-top: 1px solid var(--gc-mv-line);
+  }
+  #gc-settings-modal .gc-action-table,
+  #gc-settings-modal .gc-qr-tree {
+    border: 1px solid var(--gc-mv-line) !important;
+    border-radius: 12px;
+    background: var(--gc-mv-card) !important;
+  }
+  #gc-settings-modal .gc-table-head,
+  #gc-settings-modal .gc-qr-tree-head {
+    background: var(--gc-mv-soft) !important;
+    color: var(--gc-mv-muted) !important;
+    opacity: 1;
+  }
+  #gc-settings-modal .gc-card-note,
+  #gc-settings-modal .gc-scope-note,
+  #gc-settings-modal .gc-check small,
+  #gc-settings-modal #gc-status {
+    color: var(--gc-mv-muted) !important;
+    opacity: 1;
+  }
   /* 「皮肤 / 设置」对齐 .pc-theme-pill 药丸；✕ 对齐 .mv-icon-button。 */
   #gc-settings-modal .gc-head-tab.menu_button {
     min-height: 28px;
-    padding: 0 10px;
-    border-color: var(--gc-mv-line) !important;
+    padding: 0 11px !important;
+    border: 1px solid var(--gc-mv-line) !important;
     border-radius: 999px !important;
     background: var(--gc-mv-soft) !important;
     color: var(--gc-mv-muted) !important;
-    font-size: 11px;
+    font-size: 11px !important;
+    font-weight: 500;
     box-shadow: none !important;
+  }
+  #gc-settings-modal .gc-head-tab.menu_button:hover {
+    color: var(--gc-mv-text) !important;
+    border-color: var(--gc-mv-accent-line) !important;
   }
   #gc-settings-modal .gc-head-tab.menu_button.active {
     border-color: var(--gc-mv-accent-line) !important;
     background: var(--gc-mv-accent-dark) !important;
     color: var(--gc-mv-accent) !important;
+    font-weight: 600;
   }
   #gc-settings-modal .gc-icon-button {
-    width: 32px;
-    height: 32px;
-    border-radius: 11px;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
     color: var(--gc-mv-muted) !important;
     background: transparent !important;
+    font-size: 18px;
+    line-height: 1;
     box-shadow: none !important;
   }
   #gc-settings-modal .gc-icon-button:hover { color: var(--gc-mv-text) !important; background: var(--gc-mv-soft) !important; }
@@ -448,10 +546,11 @@
     background: var(--gc-mv-soft) !important;
   }
   #gc-settings-modal .gc-preview-stage,
-  #gc-settings-modal .gc-action-table,
-  #gc-settings-modal .gc-qr-tree,
   #gc-settings-modal .gc-log-entry {
     border-color: var(--gc-mv-line) !important;
+  }
+  #gc-settings-modal .gc-log-entry {
+    background: var(--gc-mv-card) !important;
   }
   /* 暗色主题常对 * 注入 invert / hue-rotate，定点清掉滤镜与文字阴影，
      不碰颜色与背景（那些已由上面的独立色板与具体规则决定）。 */

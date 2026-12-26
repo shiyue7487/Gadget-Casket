@@ -3002,7 +3002,9 @@ function applyEntrySettings() {
 
 function bindEvents() {
   const panel = byId("gc-panel");
-  panel.addEventListener("click", (event) => {
+  const modal = byId("gc-settings-modal");
+  // 标题栏「皮肤/设置」与底栏五页按钮位于 #gc-panel 之外，点击委托必须挂在 #gc-settings-modal 上。
+  (modal || panel).addEventListener("click", (event) => {
     handlePanelClick(event).catch((error) => reportError(error));
   });
   panel.addEventListener("input", handlePanelInput);
