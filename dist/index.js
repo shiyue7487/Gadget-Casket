@@ -115,8 +115,6 @@ let lastWandSignature = "";
 let popAnchor = null;
 let syncFrame = 0;
 let imageFrame = 0;
-let imageObserver = null;
-let imageObserverActive = false;
 let automationRunning = false;
 let lastFloorToken = "";
 let generationSequence = 0;
@@ -1783,16 +1781,47 @@ function needsImageScan() {
   return isEnabled() && Boolean(settings.appearance.hdAvatar || settings.appearance.preserveColor);
 }
 
-function syncImageObserver() {
-  if (!imageObserver) return;
-  const active = needsImageScan();
-  if (active && !imageObserverActive) {
-    imageObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
-    imageObserverActive = true;
-  } else if (!active && imageObserverActive) {
-    imageObserver.disconnect();
-    imageObserverActive = false;
+const AVATAR_IMAGE_SELECTOR = [
+  'img[src*="/thumbnail?"]',
+  "img[data-gc-thumbnail]",
+  ".character_select img",
+  ".mes .avatar img",
+  "#avatar_load_preview",
+  "#character_popup img",
+  ".persona_select img",
+].join(",");
+
+function processAvatarImage(img, enabled) {
+  if (!img || img.tagName !== "IMG" || img.closest("#gc-panel, #gc-popover")) return;
+  const info = avatarInfo(img);
+  if (!info && !img.dataset.gcThumbnail) return;
+
+  if (enabled && settings.appearance.hdAvatar && info?.original && !img.dataset.gcHdFailed) {
+    if (!img.dataset.gcThumbnail) img.dataset.gcThumbnail = img.getAttribute("src") || "";
+    if (!img.dataset.gcErrorBound) {
+      img.dataset.gcErrorBound = "true";
+      img.addEventListener("error", () => {
+        if (!settings.appearance.hdAvatar || !img.dataset.gcThumbnail) return;
+        img.dataset.gcHdFailed = "true";
+        img.src = img.dataset.gcThumbnail;
+      });
+    }
+    const original = new URL(info.original, location.origin).href;
+    if (img.src !== original) img.src = original;
+  } else if ((!enabled || !settings.appearance.hdAvatar) && img.dataset.gcThumbnail) {
+    img.src = img.dataset.gcThumbnail;
+    delete img.dataset.gcThumbnail;
+    delete img.dataset.gcHdFailed;
   }
+
+  img.classList.toggle("gc-color-compensation", Boolean(enabled && settings.appearance.preserveColor && shouldCompensate(img)));
+}
+
+function onAvatarImageLoad(event) {
+  if (!needsImageScan()) return;
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !img.matches(AVATAR_IMAGE_SELECTOR)) return;
+  processAvatarImage(img, true);
 }
 
 function scanAvatarImages() {
@@ -1800,40 +1829,8 @@ function scanAvatarImages() {
   const enabled = isEnabled();
   const hasActiveFeature = enabled && (settings.appearance.hdAvatar || settings.appearance.preserveColor);
   if (!hasActiveFeature && !document.querySelector("img[data-gc-thumbnail], .gc-color-compensation")) return;
-  const images = new Set(document.querySelectorAll([
-    'img[src*="/thumbnail?"]',
-    "img[data-gc-thumbnail]",
-    ".character_select img",
-    ".mes .avatar img",
-    "#avatar_load_preview",
-    "#character_popup img",
-    ".persona_select img",
-  ].join(",")));
-
-  for (const img of images) {
-    if (img.closest("#gc-panel, #gc-popover")) continue;
-    const info = avatarInfo(img);
-    if (!info && !img.dataset.gcThumbnail) continue;
-
-    if (enabled && settings.appearance.hdAvatar && info?.original && !img.dataset.gcHdFailed) {
-      if (!img.dataset.gcThumbnail) img.dataset.gcThumbnail = img.getAttribute("src") || "";
-      if (!img.dataset.gcErrorBound) {
-        img.dataset.gcErrorBound = "true";
-        img.addEventListener("error", () => {
-          if (!settings.appearance.hdAvatar || !img.dataset.gcThumbnail) return;
-          img.dataset.gcHdFailed = "true";
-          img.src = img.dataset.gcThumbnail;
-        });
-      }
-      const original = new URL(info.original, location.origin).href;
-      if (img.src !== original) img.src = original;
-    } else if ((!enabled || !settings.appearance.hdAvatar) && img.dataset.gcThumbnail) {
-      img.src = img.dataset.gcThumbnail;
-      delete img.dataset.gcThumbnail;
-      delete img.dataset.gcHdFailed;
-    }
-
-    img.classList.toggle("gc-color-compensation", Boolean(enabled && settings.appearance.preserveColor && shouldCompensate(img)));
+  for (const img of new Set(document.querySelectorAll(AVATAR_IMAGE_SELECTOR))) {
+    processAvatarImage(img, enabled);
   }
 }
 
@@ -1849,7 +1846,6 @@ function applyAppearance(retry = false) {
   if (!isEnabled() || !settings.appearance.preserveColor) {
     document.querySelectorAll(".gc-color-compensation").forEach((img) => img.classList.remove("gc-color-compensation"));
   }
-  syncImageObserver();
   if (needsImageScan()) scheduleImageScan();
   else if (document.querySelector("img[data-gc-thumbnail]")) scanAvatarImages();
 }
@@ -3103,6 +3099,20 @@ function bindEvents() {
     scheduleImageScan();
   });
   eventSource.on(event_types.CHARACTER_RENAMED, migrateCharacterSettings);
+  // 头像高清/保色改用「事件触发 + img load 捕获兜底」，不再挂全页面 MutationObserver。
+  document.addEventListener("load", onAvatarImageLoad, true);
+  for (const name of [
+    "MORE_MESSAGES_LOADED",
+    "USER_MESSAGE_RENDERED",
+    "CHARACTER_MESSAGE_RENDERED",
+    "MESSAGE_UPDATED",
+    "CHARACTER_EDITED",
+    "CHARACTER_PAGE_LOADED",
+    "PERSONA_CHANGED",
+    "PERSONA_UPDATED",
+  ]) {
+    if (event_types[name]) eventSource.on(event_types[name], scheduleImageScan);
+  }
 }
 
 function isExplicitlyHidden(element) {
@@ -3149,9 +3159,6 @@ function startObservers() {
     if (needFabScan) markFabDirty();
   });
   domObserver.observe(document.body, { childList: true, subtree: true });
-
-  imageObserver = new MutationObserver(scheduleImageScan);
-  syncImageObserver();
 
   let themeSyncTimer = 0;
   const themeObserver = new MutationObserver(() => {
