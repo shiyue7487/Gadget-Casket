@@ -570,14 +570,18 @@ function createPopButton(label, subtitle, handler) {
   const button = createElement("button", "menu_button gc-pop-item");
   button.type = "button";
   button.title = subtitle ? `${label} · ${subtitle}` : label;
-  button.append(createElement("strong", "", label), createElement("span", "", subtitle || "点击执行"));
+  const hint = createElement("span", "", subtitle || "点击执行");
+  button.append(createElement("strong", "", label), hint);
+  // 弹层内所有交互都不冒泡到 document 的「点外部关闭」监听；
+  // 只拦 click 不够，pointerdown 也要拦住，避免执行期间弹层重绘后被误判。
+  button.addEventListener("pointerdown", (event) => event.stopPropagation());
   button.addEventListener("click", async (event) => {
-    // 弹层内的点击不该冒泡到 document 的「点外部关闭」监听；执行期间若弹层被重绘，
-    // event.target 会脱离 DOM 而被误判成外部点击，导致弹层意外收起。
-    event.stopPropagation();
+    event.preventDefault();
+    event.stopImmediatePropagation();
     try {
       await handler();
     } catch (error) {
+      hint.textContent = error instanceof Error ? error.message : String(error);
       reportError(error, "匣子执行失败");
     }
   });
@@ -614,26 +618,21 @@ function renderPopover() {
     () => executeCustomQuick(entry),
   )));
 
+  // 弹层内所有入口统一「点完保持展开、可连点」，对齐原生 QR 栏行为；
+  // 只有点 ×、Escape 或点弹层外部才收起，执行项不再自行 closePopover。
   if (isFeatureEnabled("tuck") && settings.entries.qr) {
     addPopSection("收进匣子的快捷回复", qrTuckedRecords().map((record) => createPopButton(
       record.qr.label || `QR ${record.qr.id}`,
       `${record.setName} · QR`,
-      async () => {
-        closePopover();
-        await record.qr.execute({}, false, false);
-      },
+      () => record.qr.execute({}, false, false),
     )));
-
   }
 
   if (isFeatureEnabled("tuck") && settings.fabQr.length > 0) {
     addPopSection("收进匣子的悬浮按钮", fabRecords(true).filter((record) => fabAction(record.key) === "qr").map((record) => createPopButton(
       record.label,
       "悬浮按钮",
-      () => {
-        closePopover();
-        simulatePointerClick(record.element);
-      },
+      () => simulatePointerClick(record.element),
     )));
   }
 
@@ -643,10 +642,7 @@ function renderPopover() {
       .map((item) => createPopButton(
         item.label,
         WAND_SOURCES[item.source].name,
-        () => {
-          closePopover();
-          triggerWandItem(item);
-        },
+        () => triggerWandItem(item),
       )));
   }
 
@@ -1457,7 +1453,6 @@ async function runFloorShortcut() {
     selector = `${start}-${last}`;
   }
   const count = await applyFloorVisibility(selector);
-  closePopover();
   setStatus(`已隐藏 ${count} 个旧楼层，保留最近 ${keep} 层。`);
 }
 
@@ -3003,6 +2998,10 @@ function bindEvents() {
 
   document.querySelector("[data-gc-close-pop]").addEventListener("click", closePopover);
   document.querySelector("[data-gc-close-settings]")?.addEventListener("click", closeSettingsModal);
+  // 弹层内部任何点击/按下都不冒泡到 document，避免执行中重绘造成「点外部」误判。
+  const popoverNode = byId("gc-popover");
+  popoverNode.addEventListener("pointerdown", (event) => event.stopPropagation());
+  popoverNode.addEventListener("click", (event) => event.stopPropagation());
 
   const fab = byId("gc-fab");
   fab?.addEventListener("click", (event) => {
@@ -3039,7 +3038,10 @@ function bindEvents() {
 
   document.addEventListener("click", (event) => {
     const popover = byId("gc-popover");
-    if (popover.hidden || popover.contains(event.target) || popAnchor?.contains(event.target)) return;
+    if (popover.hidden) return;
+    // 用事件派发时的 composedPath 判断，执行期间按钮被重绘脱离 DOM 也不会误判成外部点击。
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+    if (path.includes(popover) || path.includes(popAnchor) || popover.contains(event.target) || popAnchor?.contains(event.target)) return;
     closePopover();
   });
   document.addEventListener("click", (event) => {
