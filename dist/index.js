@@ -513,21 +513,10 @@ function ensureSendBar() {
     casket.id = "gc-qr-casket";
     casket.setAttribute("role", "button");
     casket.setAttribute("tabindex", "0");
-    // 快捷回复区只显示图标和「匣子」两个字，不再用角色头像当入口，避免认不出。
-    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("fill", "none");
-    icon.setAttribute("stroke", "currentColor");
-    icon.setAttribute("stroke-width", "2");
-    icon.setAttribute("stroke-linecap", "round");
-    icon.setAttribute("stroke-linejoin", "round");
-    icon.setAttribute("aria-hidden", "true");
-    for (const d of ["M3 8h18v12H3z", "M3 8l3-4h12l3 4", "M10 13h4"]) {
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", d);
-      icon.append(path);
-    }
-    casket.append(icon, createElement("span", "gc-casket-label", "匣子"));
+    // 入口保持原来的皮肤：有角色时用角色卡面，没有角色时退回用户（U）头像。
+    const image = document.createElement("img");
+    image.alt = "收纳的快捷回复";
+    casket.append(image);
     const open = (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -542,10 +531,19 @@ function ensureSendBar() {
   // 必须紧跟发送键，避免自定义皮肤把独立按钮条定位到输入区角落。
   if (casket.nextElementSibling !== sendButton) sendButton.insertAdjacentElement("beforebegin", casket);
   const character = currentCharacter();
+  const characterAvatar = character?.avatar ? `/characters/${encodeURIComponent(character.avatar)}` : "";
+  const userAvatar = byId("user_avatar")?.getAttribute("src") || "";
+  const source = characterAvatar || userAvatar || "/img/ai4.png";
+  const image = casket.querySelector("img");
+  if (image.getAttribute("src") !== source) image.src = source;
+  image.onerror = () => {
+    const fallback = userAvatar || "/img/ai4.png";
+    if (!image.src.endsWith(fallback) && !image.src.endsWith("/img/ai4.png")) image.src = fallback;
+  };
   casket.title = character ? `打开收纳的快捷回复 · ${character.name}` : "打开收纳的快捷回复";
   casket.setAttribute("aria-label", casket.title);
-  // 「放置位置 → 快捷回复」是卡面匣子入口的开关；关掉就不再显示，避免出现勾了看不到的假开关。
-  casket.hidden = !isEnabled() || settings.entryPlacement?.quick === false;
+  // 发送键左侧这个按钮本身就是收纳快捷回复的窗口，只要匣子开着就保留。
+  casket.hidden = !isEnabled();
 }
 
 // ---------- 匣子弹层 ----------
@@ -845,7 +843,64 @@ function ensureToolRows() {
   refreshWandPosition();
 }
 
-// 「放置位置 → 魔法棒」：在拓展菜单末尾插一行「万物匣子」，点开匣子弹层。
+// 「放置位置 → 快捷回复」：像性能检测那样把入口接进快捷回复栏（#qr--bar / 弹出层），没有栏就兜底挂在发送区上方。
+function makeQrEntry() {
+  const entry = createElement("div", "qr--button menu_button interactable gc-qr-entry");
+  entry.setAttribute("role", "button");
+  entry.tabIndex = 0;
+  entry.title = "打开收纳的快捷回复";
+  entry.append(
+    createElement("div", "qr--button-icon fa-solid fa-box-open"),
+    createElement("div", "qr--button-label", "匣子"),
+  );
+  const open = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    togglePopover(entry);
+  };
+  entry.addEventListener("click", open);
+  entry.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") open(event);
+  });
+  return entry;
+}
+
+function pickQrHolder(container) {
+  if (!container) return null;
+  const groups = [...container.querySelectorAll(".qr--buttons")];
+  const visible = groups.find((el) => el.offsetParent !== null && getComputedStyle(el).display !== "none");
+  return visible || groups[0] || container;
+}
+
+function ensureQrEntry() {
+  const removeEntries = () => {
+    document.querySelectorAll(".gc-qr-fallback").forEach((node) => node.remove());
+    document.querySelectorAll("#qr--bar .gc-qr-entry, #qr--popout .gc-qr-entry, #send_form .gc-qr-entry").forEach((node) => node.remove());
+  };
+  if (!isEnabled() || settings.entryPlacement?.quick !== true) {
+    removeEntries();
+    return;
+  }
+  let mounted = false;
+  const containers = [byId("qr--bar"), document.querySelector("#qr--popout .qr--body") || byId("qr--popout")];
+  for (const container of containers) {
+    if (!container) continue;
+    if (!container.querySelector(".gc-qr-entry")) pickQrHolder(container)?.prepend(makeQrEntry());
+    if (container.querySelector(".gc-qr-entry")) mounted = true;
+  }
+  if (mounted) {
+    document.querySelectorAll(".gc-qr-fallback").forEach((node) => node.remove());
+    return;
+  }
+  const form = byId("send_form");
+  if (form && !form.querySelector(".gc-qr-entry")) {
+    const wrap = createElement("div", "qr--buttons gc-qr-fallback");
+    wrap.append(makeQrEntry());
+    form.prepend(wrap);
+  }
+}
+
+// 「放置位置 → 魔法棒」：在拓展菜单末尾插一行「万物匣子」，点开匣子主设置页。
 function ensureEntryRow() {
   const root = document.getElementById("extensionsMenu");
   if (!root) return;
@@ -3102,6 +3157,7 @@ function applyEntrySettings() {
   ensureSendBar();
   ensureWandBlocks();
   ensureToolRows();
+  ensureQrEntry();
   ensureEntryRow();
   watchWandMenus();
   applyWandTuck();
