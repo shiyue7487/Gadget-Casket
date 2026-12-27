@@ -918,9 +918,16 @@ function ensureEntryRow() {
       return;
     }
   }
+  // 和其它第三方扩展一样用「折叠抽屉」结构：默认收起，点标题打开匣子主设置页。
   const block = createElement("div", "gc-entry-block extension_container");
-  const row = createWandRow({ source: "extensions", element: document.createElement("div") }, "万物匣子", "fa-solid fa-box-open");
-  row.classList.add("gc-entry-row");
+  const drawer = createElement("div", "inline-drawer");
+  const row = createElement("div", "inline-drawer-toggle inline-drawer-header gc-entry-row");
+  row.setAttribute("role", "button");
+  row.tabIndex = 0;
+  row.append(
+    createElement("b", "", "万物匣子"),
+    createElement("div", "inline-drawer-icon fa-solid fa-circle-chevron-down"),
+  );
   row.dataset.signature = String(settings.enabled);
   row.title = "打开万物匣子";
   row.addEventListener("click", (event) => {
@@ -929,7 +936,8 @@ function ensureEntryRow() {
     // 与快捷回复入口一致：打开主设置页，不再弹小页面。
     openSettingsModal();
   });
-  block.append(row);
+  drawer.append(row);
+  block.append(drawer);
   root.append(block);
   refreshWandPosition();
 }
