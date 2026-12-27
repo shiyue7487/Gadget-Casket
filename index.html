@@ -484,8 +484,10 @@
   }
   #gc-settings-modal .gc-bottom-nav button.menu_button {
     display: flex !important;
+    width: 100% !important;
     min-width: 0;
     min-height: 44px;
+    justify-self: stretch;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -499,7 +501,8 @@
     font-weight: 500;
     box-shadow: none !important;
   }
-  #gc-settings-modal .gc-bottom-nav button.menu_button i { font-size: 14px; }
+  #gc-settings-modal .gc-bottom-nav button.menu_button i { width: 1em; font-size: 14px; line-height: 1; text-align: center; }
+  #gc-settings-modal .gc-bottom-nav button.menu_button span { display: block; line-height: 1.15; white-space: nowrap; }
   #gc-settings-modal .gc-bottom-nav button.menu_button:hover {
     color: var(--gc-mv-text) !important;
     background: var(--gc-mv-soft) !important;
@@ -693,11 +696,24 @@
   .gc-version-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; font-size: .8em; opacity: .75; }
   .gc-version-actions { display: flex; align-items: center; gap: 6px; }
   #gc-panel .gc-update-button { min-height: 28px; padding: 3px 10px; font-size: .9em; }
-  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid var(--gc-mv-line); border-radius: 10px; }
+  .gc-tab-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; padding: 5px; border: 1px solid var(--gc-mv-line); border-radius: 10px; }
   #gc-panel .gc-tab-grid button.menu_button { width: 100%; min-width: 0; border-color: transparent; background: transparent; }
-  .gc-tab-button { display: flex; min-height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; font-size: .85em; }
-  #gc-panel .gc-tab-grid button.menu_button.active { border-color: transparent; color: var(--gc-mv-text); background: color-mix(in srgb, var(--gc-mv-accent) 24%, transparent); }
-  .gc-tab-button i { flex: none; }
+  /* 五个导航统一成「图标在上、文字在下」的等宽小块，避免长短名参差不齐。 */
+  .gc-tab-button {
+    display: flex;
+    min-height: 46px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    font-size: .8em;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  #gc-panel .gc-tab-grid button.menu_button.active { border-color: transparent; border-radius: 8px; color: var(--gc-mv-text); background: color-mix(in srgb, var(--gc-mv-accent) 24%, transparent); }
+  .gc-tab-button i { flex: none; width: 1em; font-size: 1.05em; line-height: 1; text-align: center; }
+  .gc-tab-button span { display: block; line-height: 1.1; }
   .gc-settings-section[hidden] { display: none !important; }
   .gc-settings-section { margin: 0; }
   .gc-action-table { overflow: hidden; border: 1px solid var(--gc-mv-line); border-radius: 10px; }
@@ -827,7 +843,7 @@
     .gc-batch-bar span { width: 100%; margin-left: 0; }
     .gc-pin-button { max-width: 84px; }
     .gc-tab-grid { gap: 3px; }
-    .gc-tab-button { flex-direction: column; gap: 2px; padding: 5px 2px; font-size: .75em; }
+    .gc-tab-button { min-height: 42px; gap: 2px; padding: 5px 1px; font-size: .72em; }
   }
 </style>
 
