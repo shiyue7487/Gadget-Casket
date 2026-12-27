@@ -693,8 +693,20 @@ function wandItemLabel(element) {
 function wandSourceItems(source) {
   const root = WAND_SOURCES[source]?.root();
   if (!root) return [];
-  return [...root.querySelectorAll(WAND_SOURCES[source].selector)]
-    .filter((element) => !element.classList.contains("gc-wand-block") && !element.classList.contains("gc-tool-block") && !element.classList.contains("gc-entry-block") && wandItemLabel(element));
+  const items = [];
+  for (const element of root.querySelectorAll(WAND_SOURCES[source].selector)) {
+    if (element.classList.contains("gc-wand-block") || element.classList.contains("gc-tool-block") || element.classList.contains("gc-entry-block")) continue;
+    // 扩展容器里可能并排多个按钮（如翻译聊天 / 翻译输入），逐个成行才能单独隐藏。
+    if (source === "extensions") {
+      const children = [...element.children].filter((child) => wandItemLabel(child));
+      if (children.length > 1) {
+        items.push(...children);
+        continue;
+      }
+    }
+    if (wandItemLabel(element)) items.push(element);
+  }
+  return items;
 }
 
 function wandItemList() {
