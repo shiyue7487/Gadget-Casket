@@ -848,7 +848,7 @@ function makeQrEntry() {
   const entry = createElement("div", "qr--button menu_button interactable gc-qr-entry");
   entry.setAttribute("role", "button");
   entry.tabIndex = 0;
-  entry.title = "打开收纳的快捷回复";
+  entry.title = "打开万物匣子";
   entry.append(
     createElement("div", "qr--button-icon fa-solid fa-box-open"),
     createElement("div", "qr--button-label", "匣子"),
@@ -856,7 +856,8 @@ function makeQrEntry() {
   const open = (event) => {
     event.preventDefault();
     event.stopPropagation();
-    togglePopover(entry);
+    // 快捷回复入口与魔法棒入口一致：都打开主设置页，不弹小页面。
+    openSettingsModal();
   };
   entry.addEventListener("click", open);
   entry.addEventListener("keydown", (event) => {
