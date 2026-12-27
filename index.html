@@ -131,6 +131,50 @@
   .gc-casket-button svg { width: 14px; height: 14px; flex: none; }
   .gc-casket-label { line-height: 1; }
 
+  /* 悬浮窗 A：把其它扩展的悬浮按钮收成胶囊球竖排，尺寸跟随 --gc-fab-size。 */
+  #gc-fab-capsule {
+    position: fixed;
+    right: calc(18px + var(--gc-fab-size) / 2);
+    bottom: calc(150px + var(--gc-fab-size) + 12px);
+    z-index: 9986;
+    display: flex;
+    max-height: min(50vh, calc(100dvh - 220px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px;
+    border: 1.5px solid var(--gc-fab-border);
+    border-radius: 999px;
+    background: var(--gc-fab-surface);
+    -webkit-backdrop-filter: blur(var(--gc-fab-blur)) !important;
+    backdrop-filter: blur(var(--gc-fab-blur)) !important;
+    box-shadow: var(--gc-fab-shadow);
+    transform: translateX(50%);
+    scrollbar-width: none;
+    contain: layout style;
+  }
+  #gc-fab-capsule::-webkit-scrollbar { display: none; }
+  .gc-capsule-ball {
+    display: grid;
+    width: var(--gc-fab-size);
+    height: var(--gc-fab-size);
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--gc-fab-border);
+    border-radius: 50%;
+    color: var(--gc-fab-ink);
+    background: var(--gc-fab-surface);
+    cursor: pointer;
+  }
+  .gc-capsule-ball:hover { filter: brightness(1.12); }
+  .gc-capsule-ball img, .gc-capsule-ball svg { width: 62%; height: 62%; object-fit: contain; pointer-events: none; }
+  .gc-capsule-ball.has-image img { width: 100%; height: 100%; object-fit: cover; }
+  .gc-capsule-ball .gc-fab-mini-glyph { font-size: calc(var(--gc-fab-size) * .42); font-weight: 700; line-height: 1; }
+
   /* 悬浮条：横向胶囊，固定在右下角；点击后向上展开一个菜单。 */
   #gc-fab {
     position: fixed;
@@ -650,7 +694,7 @@
   .gc-table-head span:not(:first-child) { text-align: center; }
   .gc-table-row + .gc-table-row { border-top: 1px solid color-mix(in srgb, var(--gc-mv-line) 55%, transparent); }
   .gc-table-row.gc-wand-row, .gc-wand-table .gc-table-head,
-  .gc-table-row.gc-fab-row, .gc-fab-table .gc-table-head { grid-template-columns: minmax(0, 1fr) repeat(2, 72px); }
+  .gc-table-row.gc-fab-row, .gc-fab-table .gc-table-head { grid-template-columns: minmax(0, 1fr) repeat(3, 68px); }
   /* QR 三态表格：显示 / 收纳 / 隐藏。 */
   .gc-qr-table .gc-table-head, .gc-qr-table .gc-table-row { grid-template-columns: minmax(0, 1fr) repeat(3, 66px); }
   .gc-table-title { margin: 12px 0 6px; font-size: .85em; font-weight: 700; }
@@ -776,6 +820,7 @@
 </style>
 
 <div id="gc-fab-tray" hidden aria-label="悬浮条菜单"></div>
+<div id="gc-fab-capsule" hidden aria-label="收纳的悬浮按钮"></div>
 <button id="gc-fab" type="button" hidden title="打开万物匣子" aria-label="打开万物匣子" aria-controls="gc-fab-tray" aria-expanded="false">
   <svg class="gc-fab-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 5 11 6-11 6L5 11 16 5Z"/><path d="M5 11v12l11 6 11-6V11M16 17v12M10.5 8l11 6"/></svg>
   <span>剧情 · 日程</span>
@@ -812,8 +857,9 @@
     </div>
     <div class="gc-settings-grid">
       <label class="gc-check"><input type="checkbox" data-setting="features.quickReplies"><span>启用自定义快速回复</span></label>
-      <label class="gc-check"><input type="checkbox" data-setting="features.tuck"><span>启用收拢（QR / 悬浮球 / 魔法棒）</span></label>
-      <label class="gc-check"><input type="checkbox" data-setting="features.fab"><span>启用悬浮条</span></label>
+      <label class="gc-check"><input type="checkbox" data-setting="features.tuck"><span>启用收拢（QR / 悬浮窗 / 魔法棒）</span></label>
+      <label class="gc-check"><input type="checkbox" data-setting="features.fab"><span>悬浮窗 B：剧情推进 + 日程</span></label>
+      <label class="gc-check"><input type="checkbox" data-setting="features.capsule"><span>悬浮窗 A：收纳其它悬浮按钮（胶囊球）</span></label>
       <label class="gc-check"><input type="checkbox" data-setting="appearance.hdAvatar"><span>高清头像<small>把头像缩略图替换为原图，失败时退回缩略图。</small></span></label>
       <label class="gc-check"><input type="checkbox" data-setting="appearance.preserveColor"><span>头像 / 卡面保色<small>检测到常见反色美化时反向补偿。</small></span></label>
       <label class="gc-check"><input type="checkbox" data-setting="qrBar.focusOnly"><span>快捷回复只在输入时显示<small>失焦时收起原生 QR，聚焦输入框时展开。</small></span></label>
@@ -921,7 +967,7 @@
         <div class="gc-qr-group-body">
           <div class="gc-section-actions"><button class="gc-button menu_button" type="button" data-gc-add-tray="plot">新增</button></div>
           <div class="gc-editor-list" id="gc-tray-plot-list"></div>
-          <p class="gc-card-note">这些指令出现在右下角悬浮条点开的「剧情推动选项」里，点击即执行。</p>
+          <p class="gc-card-note">这些指令出现在悬浮窗 B（剧情 · 日程）点开的「剧情推动选项」里，点击即执行。</p>
         </div>
       </details>
       <details class="gc-qr-group" open>
@@ -929,7 +975,7 @@
         <div class="gc-qr-group-body">
           <div class="gc-section-actions"><button class="gc-button menu_button" type="button" data-gc-add-tray="schedule">新增</button></div>
           <div class="gc-editor-list" id="gc-tray-schedule-list"></div>
-          <p class="gc-card-note">这些指令出现在右下角悬浮条点开的「日程表」里，点击即执行。</p>
+          <p class="gc-card-note">这些指令出现在悬浮窗 B（剧情 · 日程）点开的「日程表」里，点击即执行。</p>
         </div>
       </details>
       <details class="gc-qr-group">
@@ -959,17 +1005,17 @@
 
   <section class="gc-settings-section" data-gc-panel="fab" role="tabpanel" aria-labelledby="gc-fab-title" hidden>
     <div class="gc-section-head">
-      <h2 id="gc-fab-title">悬浮球</h2>
+      <h2 id="gc-fab-title">悬浮窗</h2>
       <div class="gc-section-actions">
         <button class="gc-button menu_button" type="button" data-gc-table-edit="fab">编辑</button>
         <button class="gc-button menu_button" type="button" data-gc-table-cancel="fab" hidden>取消</button>
       </div>
     </div>
     <div class="gc-action-table gc-fab-table" aria-label="悬浮按钮逐项处理">
-      <div class="gc-table-head"><span>按钮</span><span>收纳到 QR</span><span>隐藏</span></div>
+      <div class="gc-table-head"><span>按钮</span><span>胶囊</span><span>移到 QR</span><span>隐藏</span></div>
       <div id="gc-fab-manage"></div>
     </div>
-    <p class="gc-card-note">悬浮按钮只能收纳到 QR 或隐藏：收纳＝从卡面匣子执行，隐藏＝彻底不显示。旧的右下角胶囊已取消。</p>
+    <p class="gc-card-note">胶囊＝收进悬浮窗 A 变成胶囊球；移到 QR＝从卡面匣子执行；隐藏＝彻底不显示。三个选项互斥，点「编辑」后修改、点「确定」统一应用。</p>
   </section>
 
   <section class="gc-settings-section" data-gc-panel="wand" role="tabpanel" aria-labelledby="gc-wand-title" hidden>
@@ -997,8 +1043,8 @@
     <div class="gc-section-head">
       <h2 id="gc-skin-title">皮肤 · UI 主题与按钮</h2>
     </div>
-    <span class="gc-entry-label">悬浮球皮肤</span>
-    <div class="gc-scope gc-theme-group" aria-label="悬浮球皮肤模式">
+    <span class="gc-entry-label">悬浮窗皮肤（A 胶囊窗与 B 剧情日程共用）</span>
+    <div class="gc-scope gc-theme-group" aria-label="悬浮窗皮肤模式">
       <button class="menu_button" id="gc-theme-toggle" type="button" data-gc-theme="auto">跟随·浅</button>
     </div>
     <label class="gc-check"><input type="checkbox" data-setting="fabStyle.autoSize"><span>随界面自动调整大小<small>与性能检测悬浮球同尺寸，随屏幕宽度调整为 24～48px；关闭后可手动指定。</small></span></label>

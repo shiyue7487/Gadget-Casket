@@ -213,6 +213,7 @@ function normalizeSettings(value) {
       quickReplies: source.features?.quickReplies !== false,
       tuck: source.features?.tuck !== false,
       fab: source.features?.fab !== false,
+      capsule: source.features?.capsule !== false,
     },
     entries,
     wandTucked: Array.isArray(source.wandTucked)
@@ -530,7 +531,8 @@ function ensureSendBar() {
     const open = (event) => {
       event.preventDefault();
       event.stopPropagation();
-      openSettingsModal();
+      // 发送键左侧按钮＝收纳快捷回复的窗口。
+      togglePopover(casket);
     };
     casket.addEventListener("click", open);
     casket.addEventListener("keydown", (event) => {
@@ -540,7 +542,7 @@ function ensureSendBar() {
   // 必须紧跟发送键，避免自定义皮肤把独立按钮条定位到输入区角落。
   if (casket.nextElementSibling !== sendButton) sendButton.insertAdjacentElement("beforebegin", casket);
   const character = currentCharacter();
-  casket.title = character ? `打开万物匣子 · ${character.name}` : "打开万物匣子";
+  casket.title = character ? `打开收纳的快捷回复 · ${character.name}` : "打开收纳的快捷回复";
   casket.setAttribute("aria-label", casket.title);
   // 「放置位置 → 快捷回复」是卡面匣子入口的开关；关掉就不再显示，避免出现勾了看不到的假开关。
   casket.hidden = !isEnabled() || settings.entryPlacement?.quick === false;
@@ -1109,6 +1111,7 @@ function markFabDirty() {
 }
 
 function fabAction(key) {
+  if (settings.fabTucked.includes(key)) return "fab";
   if (settings.fabQr.includes(key)) return "qr";
   if (settings.fabHidden.includes(key)) return "hidden";
   return "";
@@ -1134,6 +1137,7 @@ function tableDisplayAction(kind, key) {
   if (kind === "fab") {
     if (draft.fabHidden.includes(key)) return "hidden";
     if (draft.fabQr.includes(key)) return "qr";
+    if (draft.fabTucked.includes(key)) return "fab";
     return "";
   }
   if (kind === "qr") return draft.qrModes[key] || "tuck";
@@ -1161,6 +1165,7 @@ function renderTableManager(kind) {
 
 function startTableEdit(kind) {
   tableDrafts[kind] = kind === "fab" ? {
+    fabTucked: [...settings.fabTucked],
     fabQr: [...settings.fabQr],
     fabHidden: [...settings.fabHidden],
   } : kind === "qr" ? {
@@ -1179,6 +1184,7 @@ function finishTableEdit(kind, apply) {
   const draft = tableDrafts[kind];
   if (apply) {
     if (kind === "fab") {
+      settings.fabTucked = [...draft.fabTucked];
       settings.fabQr = [...draft.fabQr];
       settings.fabHidden = [...draft.fabHidden];
     } else if (kind === "qr") {
@@ -1231,9 +1237,11 @@ function applyFabTuck() {
     return;
   }
   const desired = new Set();
+  const capsuleOn = isFeatureEnabled("capsule");
   for (const record of fabRecords()) {
     const action = fabAction(record.key);
-    const hidden = action === "hidden" || action === "qr";
+    // 胶囊关掉时把「胶囊」项恢复原生位置，避免按钮凭空消失。
+    const hidden = action === "hidden" || action === "qr" || (action === "fab" && capsuleOn);
     record.element.classList.toggle("gc-fab-tucked", hidden);
     if (hidden) desired.add(record.element);
   }
@@ -1263,8 +1271,35 @@ function fabIcon(record) {
   return createElement("span", "gc-fab-mini-glyph", "•");
 }
 
-const TRAY_GROUPS = [
-  { id: "plot", title: "剧情推动选项" },
+// 悬浮窗 A：把收进来的其它扩展悬浮按钮排成一串胶囊球，尺寸跟随 --gc-fab-size。
+function renderCapsule() {
+  const capsule = byId("gc-fab-capsule");
+  if (!capsule) return;
+  const on = isEnabled() && isFeatureEnabled("capsule");
+  const records = on ? fabRecords().filter((record) => settings.fabTucked.includes(record.key)) : [];
+  capsule.hidden = !records.length;
+  const signature = records.map((record) => record.key).join("|");
+  if (capsule.dataset.signature === signature) return;
+  capsule.dataset.signature = signature;
+  capsule.replaceChildren();
+  for (const record of records) {
+    const ball = createElement("button", "gc-capsule-ball");
+    ball.type = "button";
+    ball.title = record.label;
+    ball.setAttribute("aria-label", record.label);
+    const icon = fabIcon(record);
+    if (icon.tagName === "IMG") ball.classList.add("has-image");
+    ball.append(icon);
+    ball.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      record.element.click();
+    });
+    capsule.append(ball);
+  }
+}
+
+const TRAY_GROUPS = [  { id: "plot", title: "剧情推动选项" },
   { id: "schedule", title: "日程表" },
 ];
 
@@ -2451,8 +2486,10 @@ function renderFabManage() {
   for (const record of records) {
     const current = tableDisplayAction("fab", record.key);
     const row = createElement("div", "gc-table-row gc-fab-row");
+    row.dataset.id = record.key;
     row.append(createElement("span", "gc-table-name", record.label));
     row.append(
+      createTableCheck("fab", record.key, "fab", current),
       createTableCheck("fab", record.key, "qr", current),
       createTableCheck("fab", record.key, "hidden", current),
     );
@@ -2460,6 +2497,7 @@ function renderFabManage() {
     host.append(row);
   }
   syncTableEditButtons("fab");
+  renderCapsule();
 }
 
 function refreshManager() {
@@ -2568,9 +2606,13 @@ function updateTableChoice(target, enabled) {
   }
   const draft = tableDrafts[kind];
   if (kind === "fab") {
+    draft.fabTucked = draft.fabTucked.filter((item) => item !== key);
     draft.fabQr = draft.fabQr.filter((item) => item !== key);
     draft.fabHidden = draft.fabHidden.filter((item) => item !== key);
-    if (enabled) draft[action === "qr" ? "fabQr" : "fabHidden"].push(key);
+    if (enabled) {
+      const field = action === "fab" ? "fabTucked" : action === "qr" ? "fabQr" : "fabHidden";
+      draft[field].push(key);
+    }
   } else if (kind === "qr") {
     if (enabled) draft.qrModes[key] = action;
     else delete draft.qrModes[key];
@@ -3055,6 +3097,7 @@ function applyEntrySettings() {
   applyFabVisibility();
   applyFabMiniSize();
   applyFabTuck();
+  renderCapsule();
   ensureNativePromptQr();
   ensureSendBar();
   ensureWandBlocks();
