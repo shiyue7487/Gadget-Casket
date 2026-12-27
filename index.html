@@ -94,9 +94,42 @@
   }
   .gc-prompt-button:hover { border-color: var(--gc-accent); color: var(--gc-accent); }
   #gc-qr-casket { position: relative; margin-left: 8px; }
+  /* 酒馆会把发送区的直接子 div 强制成 32px 圆形，这里用双 ID 提权重，把匣子入口还原成带文字的胶囊。 */
+  #rightSendForm > #gc-qr-casket,
+  #leftSendForm > #gc-qr-casket {
+    display: inline-flex !important;
+    width: auto !important;
+    height: auto !important;
+    min-width: 0 !important;
+    min-height: 30px !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 4px 10px !important;
+    border: 1px solid var(--gc-line) !important;
+    border-radius: 8px !important;
+    color: var(--gc-text) !important;
+    background: var(--gc-soft) !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+  }
   #gc-qr-casket::before { content: ""; position: absolute; left: -5px; top: 15%; bottom: 15%; width: 1px; background: var(--gc-line); }
-  .gc-casket-button { overflow: hidden; padding: 0; border-radius: 50%; cursor: pointer; }
-  .gc-casket-button img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .gc-casket-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 1px solid var(--gc-line);
+    border-radius: 8px;
+    color: var(--gc-text);
+    background: var(--gc-soft);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .gc-casket-button:hover { border-color: var(--gc-accent); color: var(--gc-accent); }
+  .gc-casket-button svg { width: 14px; height: 14px; flex: none; }
+  .gc-casket-label { line-height: 1; }
 
   /* 悬浮条：横向胶囊，固定在右下角；点击后向上展开一个菜单。 */
   #gc-fab {

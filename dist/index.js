@@ -512,9 +512,21 @@ function ensureSendBar() {
     casket.id = "gc-qr-casket";
     casket.setAttribute("role", "button");
     casket.setAttribute("tabindex", "0");
-    const image = document.createElement("img");
-    image.alt = "当前角色卡面";
-    casket.append(image);
+    // 快捷回复区只显示图标和「匣子」两个字，不再用角色头像当入口，避免认不出。
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("fill", "none");
+    icon.setAttribute("stroke", "currentColor");
+    icon.setAttribute("stroke-width", "2");
+    icon.setAttribute("stroke-linecap", "round");
+    icon.setAttribute("stroke-linejoin", "round");
+    icon.setAttribute("aria-hidden", "true");
+    for (const d of ["M3 8h18v12H3z", "M3 8l3-4h12l3 4", "M10 13h4"]) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      icon.append(path);
+    }
+    casket.append(icon, createElement("span", "gc-casket-label", "匣子"));
     const open = (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -528,20 +540,10 @@ function ensureSendBar() {
   // 必须紧跟发送键，避免自定义皮肤把独立按钮条定位到输入区角落。
   if (casket.nextElementSibling !== sendButton) sendButton.insertAdjacentElement("beforebegin", casket);
   const character = currentCharacter();
-  const avatar = character?.avatar;
-  const source = avatar ? `/characters/${encodeURIComponent(avatar)}` : "/img/ai4.png";
-  const image = casket.querySelector("img");
-  if (image.getAttribute("src") !== source) image.src = source;
-  image.onerror = () => {
-    if (!image.src.endsWith("/img/ai4.png")) image.src = "/img/ai4.png";
-  };
   casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
   casket.setAttribute("aria-label", casket.title);
-  // 卡面入口保持常驻；总开关或相关分开关关闭时才隐藏，不再要求匣子必须有内容。
-  const quickEntry = isFeatureEnabled("quickReplies");
-  const tuckedEntry = isFeatureEnabled("tuck") && (settings.entries.qr || settings.fabQr.length > 0);
-  // 「放置位置」里取消快捷回复后，卡面匣子入口也一并隐藏。
-  casket.hidden = settings.entryPlacement?.quick === false || !(quickEntry || tuckedEntry);
+  // 「放置位置 → 快捷回复」是卡面匣子入口的开关；关掉就不再显示，避免出现勾了看不到的假开关。
+  casket.hidden = !isEnabled() || settings.entryPlacement?.quick === false;
 }
 
 // ---------- 匣子弹层 ----------
@@ -2819,6 +2821,9 @@ function handlePanelInput(event) {
   if (target.dataset.setting) {
     if (event.type !== "change") return;
     setSetting(target.dataset.setting, target.checked);
+    // 「启用悬浮球 / 快速回复」与「放置位置」是同一个入口，同步状态，避免出现勾了却看不到的假开关。
+    const mirror = { "features.fab": "fab", "features.quickReplies": "quick" }[target.dataset.setting];
+    if (mirror && settings.entryPlacement) settings.entryPlacement[mirror] = target.checked;
     saveSettings();
     applyEntrySettings();
     applyAppearance(true);
@@ -2975,7 +2980,6 @@ function ensureExtensionControls() {
   actions.append(update, open);
   const footer = createElement("div", "gc-ext-footer");
   footer.append(version, actions);
-  footer.style.display = "block";
   const chevron = createElement("div", "fa-solid fa-circle-chevron-up inline-drawer-icon up");
   main.append(master, createElement("b", "", "万物匣子 · 测试版"), chevron);
   head.append(main);
