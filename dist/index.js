@@ -67,8 +67,8 @@ const TOOL_DEFS = [
   { id: "refreshTheme", label: "刷新主题", icon: "fa-solid fa-rotate", title: "重新应用当前酒馆主题与自定义 CSS" },
 ];
 const TOOL_PLACEMENTS = { wand: "拓展栏", quick: "快捷回复", fab: "悬浮窗" };
-// 匣子自己的入口也按「放置位置」分配到三处，对应性能检测的同名三选项。
-const ENTRY_PLACEMENTS = { fab: "悬浮球", quick: "快捷回复", wand: "魔法棒" };
+// 匣子自己的入口只保留快捷回复与魔法棒两处，悬浮球仍由「启用悬浮条」单独控制。
+const ENTRY_PLACEMENTS = { quick: "快捷回复", wand: "魔法棒" };
 const AUTOMATION_TRIGGERS = {
   floor: "楼层倍数",
   userContains: "用户输入含关键词",
@@ -105,7 +105,7 @@ const DEFAULT_SETTINGS = {
   qrBar: { focusOnly: true },
   floorShortcut: { keep: 15, editBefore: false },
   toolPlacement: { hideFloors: "wand", refreshTheme: "wand" },
-  entryPlacement: { fab: true, quick: true, wand: false },
+  entryPlacement: { quick: true, wand: false },
   seededDefaults: false,
 };
 
@@ -530,7 +530,7 @@ function ensureSendBar() {
     const open = (event) => {
       event.preventDefault();
       event.stopPropagation();
-      togglePopover(casket);
+      openSettingsModal();
     };
     casket.addEventListener("click", open);
     casket.addEventListener("keydown", (event) => {
@@ -540,7 +540,7 @@ function ensureSendBar() {
   // 必须紧跟发送键，避免自定义皮肤把独立按钮条定位到输入区角落。
   if (casket.nextElementSibling !== sendButton) sendButton.insertAdjacentElement("beforebegin", casket);
   const character = currentCharacter();
-  casket.title = character ? `打开快捷回复匣子 · ${character.name}` : "打开快捷回复匣子";
+  casket.title = character ? `打开万物匣子 · ${character.name}` : "打开万物匣子";
   casket.setAttribute("aria-label", casket.title);
   // 「放置位置 → 快捷回复」是卡面匣子入口的开关；关掉就不再显示，避免出现勾了看不到的假开关。
   casket.hidden = !isEnabled() || settings.entryPlacement?.quick === false;
@@ -868,7 +868,8 @@ function ensureEntryRow() {
   row.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    togglePopover(row);
+    // 与快捷回复入口一致：打开主设置页，不再弹小页面。
+    openSettingsModal();
   });
   block.append(row);
   root.append(block);
@@ -2822,7 +2823,7 @@ function handlePanelInput(event) {
     if (event.type !== "change") return;
     setSetting(target.dataset.setting, target.checked);
     // 「启用悬浮球 / 快速回复」与「放置位置」是同一个入口，同步状态，避免出现勾了却看不到的假开关。
-    const mirror = { "features.fab": "fab", "features.quickReplies": "quick" }[target.dataset.setting];
+    const mirror = { "features.quickReplies": "quick" }[target.dataset.setting];
     if (mirror && settings.entryPlacement) settings.entryPlacement[mirror] = target.checked;
     saveSettings();
     applyEntrySettings();
@@ -3038,7 +3039,7 @@ function closeFabTray() {
 function applyFabVisibility() {
   const fab = byId("gc-fab");
   const tray = byId("gc-fab-tray");
-  const visible = isFeatureEnabled("fab") && settings.entryPlacement?.fab !== false;
+  const visible = isFeatureEnabled("fab");
   if (fab) fab.hidden = !visible;
   if (tray && !visible) tray.hidden = true;
   if (!visible) closeFabTray();
