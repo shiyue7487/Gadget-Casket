@@ -67,6 +67,8 @@ const TOOL_DEFS = [
   { id: "refreshTheme", label: "刷新主题", icon: "fa-solid fa-rotate", title: "重新应用当前酒馆主题与自定义 CSS" },
 ];
 const TOOL_PLACEMENTS = { wand: "拓展栏", quick: "快捷回复", fab: "悬浮窗" };
+// 匣子自己的入口也按「放置位置」分配到三处，对应性能检测的同名三选项。
+const ENTRY_PLACEMENTS = { fab: "悬浮球", quick: "快捷回复", wand: "魔法棒" };
 const AUTOMATION_TRIGGERS = {
   floor: "楼层倍数",
   userContains: "用户输入含关键词",
@@ -103,6 +105,7 @@ const DEFAULT_SETTINGS = {
   qrBar: { focusOnly: true },
   floorShortcut: { keep: 15, editBefore: false },
   toolPlacement: { hideFloors: "wand", refreshTheme: "wand" },
+  entryPlacement: { fab: true, quick: true, wand: false },
   seededDefaults: false,
 };
 
@@ -268,6 +271,11 @@ function normalizeSettings(value) {
       return [tool.id, Object.hasOwn(TOOL_PLACEMENTS, resolved) ? resolved : DEFAULT_SETTINGS.toolPlacement[tool.id]];
     })),
     toolPlacementMigrated: true,
+    // 旧配置没有 entryPlacement，保持原有入口：悬浮球与卡面匣子开启，拓展菜单默认不加行。
+    entryPlacement: Object.fromEntries(Object.keys(ENTRY_PLACEMENTS).map((key) => [
+      key,
+      source.entryPlacement?.[key] === undefined ? DEFAULT_SETTINGS.entryPlacement[key] : source.entryPlacement[key] === true,
+    ])),
     seededDefaults: true,
     nativePromptQr: true,
   };
@@ -532,7 +540,8 @@ function ensureSendBar() {
   // 卡面入口保持常驻；总开关或相关分开关关闭时才隐藏，不再要求匣子必须有内容。
   const quickEntry = isFeatureEnabled("quickReplies");
   const tuckedEntry = isFeatureEnabled("tuck") && (settings.entries.qr || settings.fabQr.length > 0);
-  casket.hidden = !(quickEntry || tuckedEntry);
+  // 「放置位置」里取消快捷回复后，卡面匣子入口也一并隐藏。
+  casket.hidden = settings.entryPlacement?.quick === false || !(quickEntry || tuckedEntry);
 }
 
 // ---------- 匣子弹层 ----------
@@ -683,7 +692,7 @@ function wandSourceItems(source) {
   const root = WAND_SOURCES[source]?.root();
   if (!root) return [];
   return [...root.querySelectorAll(WAND_SOURCES[source].selector)]
-    .filter((element) => !element.classList.contains("gc-wand-block") && !element.classList.contains("gc-tool-block") && wandItemLabel(element));
+    .filter((element) => !element.classList.contains("gc-wand-block") && !element.classList.contains("gc-tool-block") && !element.classList.contains("gc-entry-block") && wandItemLabel(element));
 }
 
 function wandItemList() {
@@ -829,6 +838,38 @@ function ensureToolRows() {
     block.append(row);
   }
   block.dataset.signature = signature;
+  refreshWandPosition();
+}
+
+// 「放置位置 → 魔法棒」：在拓展菜单末尾插一行「万物匣子」，点开匣子弹层。
+function ensureEntryRow() {
+  const root = document.getElementById("extensionsMenu");
+  if (!root) return;
+  const existing = root.querySelector(":scope > .gc-entry-block");
+  if (!isEnabled() || settings.entryPlacement?.wand !== true) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    const row = existing.querySelector(".gc-entry-row");
+    if (row?.dataset.signature !== String(settings.enabled)) {
+      existing.remove();
+    } else {
+      return;
+    }
+  }
+  const block = createElement("div", "gc-entry-block extension_container");
+  const row = createWandRow({ source: "extensions", element: document.createElement("div") }, "万物匣子", "fa-solid fa-box-open");
+  row.classList.add("gc-entry-row");
+  row.dataset.signature = String(settings.enabled);
+  row.title = "打开万物匣子";
+  row.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    togglePopover(row);
+  });
+  block.append(row);
+  root.append(block);
   refreshWandPosition();
 }
 
@@ -1889,6 +1930,11 @@ function syncSettingsControls() {
   });
   const floorKeep = document.querySelector("#gc-panel [data-floor-keep]");
   if (floorKeep && Number(floorKeep.value) !== settings.floorShortcut.keep) floorKeep.value = String(settings.floorShortcut.keep);
+  document.querySelectorAll("#gc-extension-controls [data-gc-entry]").forEach((input) => {
+    input.checked = settings.entryPlacement?.[input.dataset.gcEntry] === true;
+    input.disabled = !isEnabled();
+    input.title = isEnabled() ? `把匣子入口放到${ENTRY_PLACEMENTS[input.dataset.gcEntry]}` : "请先勾选左侧的万物匣子总开关";
+  });
   applyFabMiniSize();
 }
 
@@ -2934,7 +2980,28 @@ function ensureExtensionControls() {
   main.append(master, createElement("b", "", "万物匣子 · 测试版"), chevron);
   head.append(main);
   const content = createElement("div", "inline-drawer-content");
-  content.append(footer);
+  // 「放置位置」：匣子自己的入口可放在悬浮球 / 快捷回复 / 魔法棒（拓展菜单）。
+  const placement = createElement("div", "gc-entry-placement");
+  placement.append(createElement("span", "gc-entry-placement-title", "放置位置"));
+  for (const [key, label] of Object.entries(ENTRY_PLACEMENTS)) {
+    const wrap = createElement("label", "gc-entry-toggle");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.dataset.gcEntry = key;
+    input.checked = settings.entryPlacement?.[key] === true;
+    input.title = `把匣子入口放到${label}`;
+    input.addEventListener("click", swallow);
+    input.addEventListener("change", () => {
+      settings.entryPlacement[key] = input.checked;
+      saveSettings();
+      applyEntrySettings();
+      syncSettingsControls();
+      setStatus(input.checked ? `匣子入口已放到${label}。` : `匣子入口已从${label}移除。`);
+    });
+    wrap.append(input, createElement("span", "", label));
+    placement.append(wrap);
+  }
+  content.append(footer, placement);
   content.style.display = "block";
   section.append(head, content);
   host.append(section);
@@ -2967,7 +3034,7 @@ function closeFabTray() {
 function applyFabVisibility() {
   const fab = byId("gc-fab");
   const tray = byId("gc-fab-tray");
-  const visible = isFeatureEnabled("fab");
+  const visible = isFeatureEnabled("fab") && settings.entryPlacement?.fab !== false;
   if (fab) fab.hidden = !visible;
   if (tray && !visible) tray.hidden = true;
   if (!visible) closeFabTray();
@@ -2987,6 +3054,7 @@ function applyEntrySettings() {
   ensureSendBar();
   ensureWandBlocks();
   ensureToolRows();
+  ensureEntryRow();
   watchWandMenus();
   applyWandTuck();
   applyQrTuck();
@@ -3152,7 +3220,7 @@ function scheduleSync() {
 }
 
 function startObservers() {
-  const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block";
+  const ownUi = "#gc-fab-tray, #gc-fab, #gc-settings-modal, #gc-panel, #gc-extension-controls, #gc-popover, #gc-sendbar, #gc-qr-casket, .gc-wand-block, .gc-tool-block, .gc-entry-block";
   const syncAreas = "#send_form, #options, #extensionsMenu, #extensions_settings2";
   const domObserver = new MutationObserver((mutations) => {
     let needSync = false;
